@@ -5,7 +5,7 @@
     "main": {
       "type": "record",
       "key": "literal:self",
-      "description": "Name and look of a shared space. Only the copy in the space authority's repo counts.",
+      "description": "Name and look of a shared space. Written by the group that is the space's authority; only the copy in the group's repo counts.",
       "record": {
         "type": "object",
         "required": ["title", "createdAt"],

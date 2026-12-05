@@ -3,16 +3,16 @@
 **Status:** Draft 0, 2026-12-05. Nothing here is stable.
 **Namespace:** `at.todos.*`, published from the domain `todos.at` (§3.1).
 
-MUST, SHOULD and MAY are used as in RFC 2119. "Spaces" means atproto permissioned spaces as specified in [proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) (public beta, December 2026). Statements about spaces marked *(unverified)* still need checking against the reference implementation.
+MUST, SHOULD and MAY are used as in RFC 2119. "Spaces" means atproto permissioned spaces as specified in [proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) (public beta, December 2026). "Groups" means [Atmosphere Groups](https://www.atmospheregroups.org/spec/) (beta, December 2026), whose `org.atgrp.*` lexicons Bluesky PBC publishes. Statements marked *(unverified)* still need checking against the reference implementations.
 
 ---
 
 ## 1. Goals
 
 - **One data set, many apps.** Anyone can build a to-do app against these lexicons and see the same lists, in the same state, as every other conforming app.
-- **Share per list.** A group of projects can be shared with one person, another set with an organisation, and everything else stays private.
+- **Share per list, with groups.** One set of projects can go to a group of two friends, another to a company's group, and everything else stays private. Groups are Atmosphere Groups, so members, invitations and roles set up in any app that uses them work here too. attodo has no sharing scheme of its own.
 - **A familiar model.** Areas, projects, headings, to-dos, checklists and tags, with Inbox, Today, Upcoming, Anytime, Someday and Logbook views.
-- **Backendless.** An attodo app talks only to atproto: the PDSes of the people it syncs with, plus DNS and DID resolution (§8.2). There is no app server, AppView, relay or push service, so an app keeps working, sharing included, after its developer stops running anything. A web app can be a folder of static files.
+- **Backendless.** An attodo app talks only to atproto: the PDSes of the people it syncs with, the hosts of the groups it shares with, plus DNS and DID resolution (§8.2). There is no app server, AppView, relay or push service, so an app keeps working, sharing included, after its developer stops running anything. A web app can be a folder of static files.
 - **Local-first.** Every app keeps a full replica of the user's spaces, works offline against it, and syncs when it can (§8.1).
 - **A small sync engine.** Implementable in a few thousand lines in any language, and the same engine in browsers, native apps and CLIs (§8).
 
@@ -21,10 +21,10 @@ Not in this draft: end-to-end encryption (spaces give access control, not confid
 ## 2. The model on one page
 
 ```
- Personal space: one per account, only you              Shared space: one per sharing group
- at:space/{you}/at.todos.personalSpace/self           at:space/{owner}/at.todos.sharedSpace/{tid}
+ Personal space: one per account, only you              Shared space: under a group, for its members
+ at:space/{you}/at.todos.personalSpace/self           at:space/{group}/at.todos.sharedSpace/{tid}
 ┌───────────────────────────────────┐                  ┌───────────────────────────────────────────┐
-│ areas, projects, headings, to-dos,│                  │ spaceInfo (owner's copy only)             │
+│ areas, projects, headings, to-dos,│                  │ spaceInfo (the group's copy only)         │
 │ checklist items, tags             │                  │ areas, projects, headings, to-dos,        │
 │                                   │                  │ checklist items, tags, joins              │
 │ plans ── point at objects ────────┼─────────────────▶│                                           │
@@ -37,140 +37,135 @@ Not in this draft: end-to-end encryption (spaces give access control, not confid
 
 Three ideas carry the design:
 
-1. **A space is the unit of sharing.** Space membership is all-or-nothing: every member sees everything in the space. To share a project with someone, the project lives in a space they belong to.
+1. **A space is the unit of sharing, and a group decides who is in it.** Every shared space belongs to an Atmosphere Group, and the group's roles decide who can read and write it. Access is all-or-nothing: everyone who can read a space sees everything in it. To share a project with someone, the project lives in a space of a group you're both in.
 2. **Objects are merged overlays.** In a space, each member can only write to their own repo. So a to-do is not one record. Everyone who has touched it has their own record for it, under the same record key, holding the fields they set. Readers merge those records field by field, and the latest write to each field wins (§5).
 3. **Objects describe the work; plans describe you.** Fields every member should agree on (title, done, deadline, project) live on the object. Fields that belong to one person (reminders, Today order, personal tags, when *you* will do a shared to-do) live in plan records in that person's personal space (§4.9).
 
 A single sync server could put every change into one order. Spaces have no such sequencer across members (each PDS orders only its own repo), so attodo puts a clock on every field instead (§5).
 
-## 3. Spaces
+## 3. Spaces and groups
 
 ### 3.1 Space types
 
-| Space type | Key | Policy | Collections |
-| --- | --- | --- | --- |
-| `at.todos.personalSpace` | `literal:self` | `com.atproto.personalspace.policy` | area, project, heading, item, checklistItem, tag, plan |
-| `at.todos.sharedSpace` | any (a TID SHOULD be used) | `com.atproto.memberspace.policy` | spaceInfo, join, area, project, heading, item, checklistItem, tag |
-| `at.todos.directory` | `literal:self` | `com.atproto.memberspace.policy` (§3.3) | directoryEntry |
-| `at.todos.requests` | `literal:self` | `com.atproto.memberspace.policy` with `publicWrite: true` and no members (§3.3) | request, decision |
+| Space type | Authority | Key | Policy | Collections |
+| --- | --- | --- | --- | --- |
+| `at.todos.personalSpace` | the user | `literal:self` | `com.atproto.personalspace.policy` | area, project, heading, item, checklistItem, tag, plan |
+| `at.todos.sharedSpace` | a group | any (a TID SHOULD be used) | `org.atgrp.policy` | spaceInfo, join, area, project, heading, item, checklistItem, tag |
 
-This draft shares through memberspaces, but nothing else in attodo depends on the policy, so others, such as Atmosphere Groups, could be added later (§12). A policy that needs a server outside atproto MUST NOT be used. One example is `com.atproto.managedspace.policy`, which asks a managing app's server about every access (§1).
+A shared space MUST belong to an Atmosphere Group and use its `org.atgrp.policy` (§3.2). attodo has no other way to share, so a client MUST NOT create a shared space with any other policy. A policy that needs a server outside atproto, such as `com.atproto.managedspace.policy`, which asks a managing app's server about every access, MUST NOT be used either (§1). A group host is not that kind of server. It is the group account's PDS, chosen by the group rather than by any app, and every app talks to the same one (§8.2).
 
-A space type is an OAuth consent boundary, and PDSes check writes against its `collections` list, so PDSes and apps must be able to fetch these lexicons. They are published with atproto lexicon resolution:
+A space type is an OAuth consent boundary, and PDSes and group hosts check writes against its `collections` list, so they and apps must be able to fetch these lexicons. They are published with atproto lexicon resolution:
 
 - a DNS TXT record at `_lexicon.todos.at` holds `did=<DID>`, naming the account that publishes the schemas;
 - that account's repo holds one `com.atproto.lexicon.schema` record per lexicon, keyed by its NSID (e.g. `at.todos.item`).
 
-The JSON files in `lexicons/at/todos/` are the source for those records. Adding a collection means republishing the space types that hold it (§10).
+The JSON files in `lexicons/at/todos/` are the source for those records. Adding a collection means republishing the space types that hold it (§10). *(Unverified: whether group hosts accept space types they haven't seen before, and whether they resolve their lexicons to check writes. The Atmosphere Groups spec leaves app spaces to each app.)*
 
 Every attodo account has exactly one personal space, `at:space/{did}/at.todos.personalSpace/self`. A client that finds none (§3.3) creates it with `com.atproto.space.createSpace` (`spaceType: at.todos.personalSpace`, `skey: self`, personalspace policy). It MUST treat `SpaceAlreadyExists` as success, because another device may have won the race.
 
 Shared-space skeys SHOULD be TIDs, not names: the skey appears in every URI and link (§11).
 
-### 3.2 Sharing recipes
+### 3.2 Sharing with a group
+
+An [Atmosphere Group](https://www.atmospheregroups.org/spec/) is an account of its own: a DID with a repo and spaces on a **group host**, which works like a PDS for group accounts. A group has two spaces of its own:
+
+- `org.atgrp.members` holds its roster, its roles (`org.atgrp.role`) and an index of its other spaces (`org.atgrp.space`). Each member has an `org.atgrp.membership` record, written by the group, and an `org.atgrp.confirmation` they write themselves.
+- `org.atgrp.meta` holds its name and picture (`org.atgrp.about`).
+
+People act for a group with their own accounts. The group host signs them in through their own PDS and gives the app a session for the group account, limited to what their roles allow.
+
+attodo uses groups as they are. It defines no members, invitations, requests or roles of its own. To share a list with a group, put it in one of the group's shared spaces:
 
 **Private.** Put it in the personal space.
 
-**Shared with specific people** (e.g. "this area, just with @stfj.net"). Create a shared space with yourself as authority and a memberspace policy:
+**With a group.** Move the area or project into one of the group's shared spaces (§5.6). If the group has none, someone whose roles let them create spaces makes one with a group session (§3.5). They call `com.atproto.space.createSpace` at the group host with `spaceType: at.todos.sharedSpace`, a TID skey, and a policy such as:
 
 ```json
-{ "$type": "com.atproto.memberspace.policy", "publishMembers": true }
+{
+  "$type": "org.atgrp.policy",
+  "grants": [
+    { "role": "member", "read": true, "write": true },
+    { "role": "admin", "read": true, "write": true,
+      "permissions": ["space:at.todos.sharedSpace?collection=at.todos.spaceInfo"] }
+  ]
+}
 ```
 
-Then call `com.atproto.memberspace.putMembers` with `{ did, read: true, write: true }` for each person, add them to your directory (§3.3), and move the area into the space (§5.6).
+In the same session, the client writes the space's `spaceInfo` as the group (§3.4). The group host adds the new space to the group's index, which is how the other members find it (§3.3).
 
-- `publishMembers` SHOULD be `true`. It publishes the member list as `com.atproto.memberspace.member` records in the authority's repo. Members' clients read it to offer assignee pickers and to learn whether they themselves can write.
-- `allowedApps` MUST NOT be set. It restricts reading to listed OAuth clients, which defeats an open format. It also locks out backendless apps: the space host recognises an app only by its client attestation, and making one needs a key that only a server can keep (§8.7).
-- A member with `write: false` can read, but the authority leaves them out of `listWriters`, so nobody ever syncs what they write. Clients MUST NOT offer editing to read-only members.
+- Each grant gives one role access. A member gets the union of their roles' grants.
+- A role with `read` and `write` can edit. A role with `read` alone can read, but its members aren't in the space's writer set, so nothing they write syncs. Clients MUST NOT offer editing to members without `write`.
+- `permissions` lists what someone acting as the group may do in this space. The role that looks after the list needs permission to write `spaceInfo` *(unverified: the exact permission string)*.
+- `unlisted` SHOULD NOT be set. It leaves the space out of the group's index, so members could only find it from a link.
 
-**Shared by an organisation** (e.g. "these projects, with people at Puzzmo"). The same, with the organisation's account as owner. That can be its main account (@puzzmo.com) or a dedicated ordinary account (e.g. @todos.puzzmo.com), which keeps the main account out of it. People ask for access through the owner's requests space, and someone signed in as the owner account approves them (§3.3). Several approvers all sign in as that account (§12).
+**With one person.** Sharing with one person means sharing with a group of two. To offer "share with @handle", a full client creates a group at a group host the user picks (OAuth with `prompt=create`), invites the person (§3.3) and creates the group's first shared space as above. The person sees the list once they accept. It's an ordinary group, so either of them can invite a third person later.
 
-**Public read** (e.g. a published roadmap). Use a memberspace with `publicRead: true`.
+**With an organisation.** Use the organisation's group, with one shared space per audience: for example, one granting `member` for lists everyone at the company sees, and another granting a `design` role for the design team's lists. Admins approve people and assign roles with their own accounts, in any app that manages Atmosphere Groups.
 
-### 3.3 Directories, requests and joining
+**Public read** (e.g. a published roadmap). Set `publicRead: true` on the policy. Anyone can read the space, but only members whose roles have `write` can write to it. Someone outside the group can't write a `join` record, so their client remembers a public list by writing a plan for the space (§4.9).
 
-Spaces have no invite flow, and `com.atproto.space.listSpaces` only returns spaces the account owns or has written to. So each account that shares lists has two small spaces at fixed URIs. Knowing the account's handle is enough to find them:
+### 3.3 Finding, joining and leaving
 
-| Space | URI | Members | Holds |
-| --- | --- | --- | --- |
-| **Directory** | `at:space/{owner}/at.todos.directory/self` | everyone who can read at least one of the owner's shared spaces, read-only | one `directoryEntry` per shared space, written by the owner |
-| **Requests** | `at:space/{owner}/at.todos.requests/self` | none, with `publicWrite: true`: anyone can write, only the owner can read | people's `request` records, and the owner's `decision` records |
-
-A directory entry holds only the space's URI. Titles live inside each space (§3.4), so a member can see how many lists the owner shares but not what the others are called. The owner's client creates the directory when it first shares a list, and the requests space if the owner chooses to take requests. *(Unverified: that a memberspace with `publicWrite` and no members accepts writes from anyone while staying readable only by its owner. Atmosphere Groups uses the same pattern for its invite inboxes.)*
-
-**Keeping the directory in step.** The owner's client:
-
-- writes a `directoryEntry` (rkey: the space's skey) when it creates a shared space, and deletes it when it deletes the space;
-- adds a person to the directory (`read: true, write: false`) whenever it gives them access to a shared space;
-- removes them from the directory once they can no longer read any of the owner's shared spaces.
-
-**Adding an account.** To see what an account shares with you, or to ask it for access, you add it by handle:
+**Finding lists.** A member's lists are the shared spaces of their groups that they can read:
 
 ```
-addAccount(handle):
-  owner = resolve handle to DID
-  if authorizeSpaceSync(owner's directory) succeeds:
-    for each directoryEntry: try authorizeSpaceSync on its space
-    show the spaces that succeed and aren't joined yet, titled from their spaceInfo
-    joining one writes a join record (below)
-  else:
-    offer "Request access"
+discover():
+  for each members space in listSpaces(spaceType: org.atgrp.members):   # groups you've confirmed
+    read the group's org.atgrp.space records in it
+    for each indexed space of type at.todos.sharedSpace:
+      try authorizeSpaceSync; keep the ones that succeed
+  add listSpaces(spaceType: at.todos.sharedSpace)                         # lists you've joined
+  show readable lists you haven't joined as available,
+    titled from their spaceInfo, under the group's org.atgrp.about displayName
 ```
 
-An owner who shares a list with someone tells them to add the owner's handle, if they haven't already. After that, new lists from the same owner appear on their own (see Discovering below).
+The personal space is found with `listSpaces(spaceType: at.todos.personalSpace)`. `listSpaces` returns spaces the account owns or has written to. So a group appears once the user has written their `confirmation` in its members space, and a list appears once they've joined it. *(Unverified: that the reference PDS lists a group's members space after a member writes a confirmation there.)* A client watches its groups' members spaces on each poll, so new lists show up on their own (§8.8).
 
-**Requesting access.** The client writes an `at.todos.request` (rkey `self`, with an optional message) into the user's own repo in the owner's requests space. `SpaceNotFound` means the owner doesn't take requests. The user's PDS tells the owner's space host about the write, which is how the owner learns of it. To ask again after a refusal, update the request; to withdraw it, delete it.
+**Joining a list.** Being able to read a list doesn't add it to your apps. To add it, the client writes `at.todos.join` (rkey `self`) into the user's own repo in the space. Having written to the space makes it show up in `listSpaces` for every app and device the user has.
 
-While a request is pending, the client checks the owner's directory on each poll (§8.8). The directory becomes readable once the owner approves, and the client carries on as in `addAccount`. Pending requests show up in `listSpaces(spaceType: at.todos.requests)`, so every device and app the user has knows about them. A refusal is never announced; a client MAY stop checking after 30 days.
+**Invitations.** A group invites someone by writing an `org.atgrp.invite` record into the invitee's `org.atgrp.inbox`. Every user hosts their own inbox with `publicWrite` set, so any group can write an invitation there but only the user can read it. A client that lets people accept invitations:
 
-**Reviewing requests.** The owner's client finds requesters with `listWriters` on its requests space and reads their `request` records. A request is pending unless the owner has a `decision` for that person dated after it. For each pending request, the client SHOULD show evidence that helps the approver tell who is asking:
+1. creates the user's inbox if it doesn't exist (`com.atproto.space.createSpace` with `spaceType: org.atgrp.inbox`, `skey: self`, and a `com.atproto.memberspace.policy` with `publicWrite: true` and no members), treating `SpaceAlreadyExists` as success;
+2. checks it for invitations on each poll (§8.8), and shows each one with the group's name and picture from its `meta` space;
+3. accepts an invitation by calling `org.atgrp.requestJoin` at the group's host with the invitation's URI. It then writes the user's `org.atgrp.confirmation` (rkey `self`) into the user's own repo in the group's members space, and carries on as in `discover`.
 
-- the handle, and whether it is under the owner's own domain;
-- whether the owner has published a Bluesky verification record for them;
-- their keytrace proofs, such as a GitHub account in the organisation;
-- whether the owner follows them.
+Someone without an inbox can't be invited. Give them the group's handle instead, so they can ask to join.
 
-To approve, the approver picks which shared spaces to grant, each with read or write. The client calls `putMembers` on each, adds the person to the directory, and writes a `decision` with `state: approved`. To refuse, it writes a `decision` with `state: denied`. Decisions sit in the owner's repo in the requests space, so only the owner can read them.
+**Asking to join.** Apps MAY accept a group's handle or a pasted `at:space/…` URI wherever they offer to add a list. If the user isn't in the group, the client offers "Ask to join", which calls `org.atgrp.requestJoin` with an optional message. The answer is `admitted`, or `pending` until an admin decides. While a request is pending, the client tries `authorizeSpaceSync` on the group's members space on each poll. That succeeds once the user is admitted. The client then writes the confirmation and carries on as in `discover`. `org.atgrp.cancelJoinRequest` withdraws a request, and a client MAY stop checking after 30 days.
 
-Anyone can write to a requests space, but only `request` records. The owner's client SHOULD rate-limit what it shows, and the owner can exclude accounts from the space *(unverified: the exact method)*.
+**Managing the group.** Inviting people, answering join requests (`org.atgrp.listJoinRequests`, `org.atgrp.denyJoinRequest`, and writing a `membership` to admit someone), roles and moderation all follow the Atmosphere Groups spec. A client MAY offer them. A client that creates a group for sharing SHOULD at least offer inviting people to it (§3.2). Changes made in any app apply here, because access comes from the group.
 
-**Joining.** The member's client writes an `at.todos.join` record (rkey `self`) into its own repo in the space. Having written to the space makes it show up in `listSpaces` for every app and device the member uses.
+**Leaving.** To leave a list, delete your `join` record. To leave the group, call `org.atgrp.leaveGroup` and delete your confirmation. That takes you out of all of the group's spaces. A leaving member SHOULD NOT call `clearRecords`, because their overlays may hold the winning values for other people's work (§5.7).
 
-**Discovering.** A client finds:
-
-- the user's own and joined spaces, with `listSpaces(spaceType: at.todos.personalSpace)` and `listSpaces(spaceType: at.todos.sharedSpace)`;
-- new lists from people it already shares with, by checking the directories of the owners of its joined spaces and pending requests, on launch and every so often. It shows spaces it hasn't joined as available.
-
-A joined space the user can no longer read fails `authorizeSpaceSync` with `AccountNotAuthorized`. The client shows it as "no longer shared with you" and stops syncing it.
-
-**Links.** Apps MAY also accept a pasted handle or `at:space/…` URI wherever they offer to add an account. Neither grants anything without membership.
-
-**Leaving.** Delete your `join` record. A leaving member SHOULD NOT call `clearRecords`, because their overlays may hold the winning values for other people's work (§5.7).
-
-**Removing someone.** The owner's client hands their data over (§5.7), calls `removeMembers` and then `com.atproto.space.removeWriter`, and updates the directory.
+**Losing access.** Removing someone from a group, or taking `write` away from one of their roles, removes them from the writer set of the group's spaces. A client that does either MUST adopt first (§5.7). Groups apps that know nothing about to-dos won't, so the other members' fallback adoption is what normally catches it. A joined space the user can no longer read fails `authorizeSpaceSync` with `AccountNotAuthorized`. The client shows it as "no longer shared with you" and stops syncing it.
 
 ### 3.4 Space info
 
-The authority writes `at.todos.spaceInfo` (rkey `self`) into its own repo in a shared space: title, description, colour. Clients MUST ignore `spaceInfo` records in any other member's repo.
+The group writes `at.todos.spaceInfo` (rkey `self`) into its own repo in each shared space: the list's title, description and colour. A client that creates a shared space SHOULD write it in the same group session. Clients MUST ignore `spaceInfo` records in any other member's repo. The group's own name and picture come from its `org.atgrp.about`.
 
 ### 3.5 OAuth scopes
 
-A full client requests:
+A client has up to two kinds of session: the user's, at their own PDS, and a group's, at the group's host, for people who create lists or manage the group.
+
+The user's session requests:
 
 | Scope | For |
 | --- | --- |
 | `space:at.todos.personalSpace?manage=create` | creating the personal space |
 | `space:at.todos.personalSpace` | reading and writing it |
-| `space:at.todos.sharedSpace?authority=*` | reading and writing every shared space the user belongs to |
-| `space:at.todos.sharedSpace?manage=create&manage=update` | creating shared spaces and changing their policies |
-| `space:at.todos.directory?manage=create&manage=update` | creating the user's directory and managing its members |
-| `space:at.todos.directory` | writing its entries |
-| `space:at.todos.directory?authority=*&action=read` | reading other people's directories |
-| `space:at.todos.requests?manage=create` | creating the user's requests space |
-| `space:at.todos.requests` | reading requests and writing decisions |
-| `space:at.todos.requests?authority=*&action=create&action=update&action=delete` | asking other accounts for access, and withdrawing |
+| `space:at.todos.sharedSpace?authority=*` | reading and writing the shared spaces of the user's groups |
+| `include:org.atgrp.authParticipate` | confirming membership, creating and reading the inbox, asking to join and leaving groups |
+| `space:org.atgrp.members?authority=*&action=read` | reading the space index of the user's groups |
 
-*(Unverified: which scope authorizes `memberspace.putMembers`, `removeMembers` and `space.removeWriter`. Their lexicons only say "requires auth as the space authority".)* A read-only client, such as a CLI that only lists Today, needs only the personal, shared and other-directories scopes, with `action=read`.
+A group session requests:
+
+| Scope | For |
+| --- | --- |
+| `space:at.todos.sharedSpace?manage=create&manage=update` | creating shared spaces and changing their grants |
+| `space:at.todos.sharedSpace?collection=at.todos.spaceInfo` | writing `spaceInfo` as the group |
+| `include:org.atgrp.authManageMembers` | inviting people and answering join requests, for clients that offer it |
+
+The group host grants a session only what the signed-in person's roles allow. By default, only admins can create spaces. *(Unverified: whether `authParticipate` already covers reading a group's index, and the exact form of the group-session scopes.)* A read-only client, such as a CLI that only lists Today, needs only the personal, shared and members scopes, with `action=read`.
 
 ## 4. Data model
 
@@ -431,8 +426,8 @@ Copying a value that was already losing changes nothing, because it still loses.
 
 Who adopts:
 
-- **Whoever removes the member.** The owner's client MUST adopt before removing someone.
-- **Everyone else, as a fallback.** The removal might come from an app that skips this step, or one that crashes halfway. So when a client sees a writer removed (§8.4), it SHOULD:
+- **Whoever removes the member.** An attodo client MUST adopt before it removes someone from a group, or takes `write` away from one of their roles (§3.3).
+- **Everyone else, as a fallback.** Removals usually happen in a groups app that knows nothing about to-dos, or in an app that crashes halfway. So when a client sees a writer removed (§8.4), it SHOULD:
   1. keep that writer's records in its replica and views;
   2. wait a random delay of up to 6 hours, then sync;
   3. copy only the registers where dropping the departed repo would still change the merged result;
@@ -440,7 +435,7 @@ Who adopts:
 
   Whichever client goes first does the work, and the rest find nothing left to copy. This is best effort: a client can only copy what its replica holds.
 
-A client MAY also adopt ahead of time. For example, the authority's client can keep a complete copy of every object in its own repo. That protects against accounts that vanish without warning, and makes a cold sync of the space a read of one repo.
+A client MAY also adopt ahead of time. For example, a client with a group session can keep a complete copy of every object in the group's own repo, which outlives any one member. That protects against accounts that vanish without warning, and makes a cold sync of the space a read of one repo. *(Unverified: that a grant's `permissions` can let the group write these collections.)*
 
 ### 5.8 Repair rules
 
@@ -535,15 +530,17 @@ Every request an app makes goes to one of these:
 
 | Host | Found from | Calls | Auth |
 | --- | --- | --- | --- |
-| the user's PDS | the user's DID document | `space.createSpace`, `listSpaces`, `applyWrites`, and `listRepoOps` and `listRecords` on the user's own repos, `getDelegationToken`; as an owner, `memberspace.putMembers`, `removeMembers` and `space.removeWriter` | OAuth |
-| each space's host | the authority's DID document (`#atproto_pds`) | `space.authorizeSpaceSync`, `listWriters` | a delegation token, then the space credential |
-| each writer's PDS | the writer's DID document | `space.listRepoOps`, `listRecords` | the space credential and a request signature (§8.7) |
+| the user's PDS | the user's DID document | `space.createSpace` (personal space and inbox), `listSpaces`, `applyWrites`, and `listRepoOps` and `listRecords` on the user's own repos, `getDelegationToken`, service auth for the `org.atgrp` calls | OAuth |
+| each space's host | the authority's DID document (`#atproto_pds`): a group host for shared and group spaces, the user's own PDS for their inbox | `space.authorizeSpaceSync`, `listWriters` | a delegation token, then the space credential |
+| each group's host | the group's DID document (`#atproto_pds`) | `org.atgrp.requestJoin`, `cancelJoinRequest`, `leaveGroup`; with a group session, `space.createSpace`, `updateSpace`, `applyWrites` as the group, and the group-management calls of §3.3 | service auth from the user's PDS, or OAuth for a group session |
+| each writer's PDS | the writer's DID document (a group host, for records the group writes) | `space.listRepoOps`, `listRecords` | the space credential and a request signature (§8.7) |
 | identity | DNS, `plc.directory`, `did:web` hosts | resolving handles, DIDs and lexicons (§3.1, §4.10) | none |
 
 - An app MUST NOT depend on any other service: no app server, AppView, relay, Jetstream, push service or proxy. A feature that would need one is done on the device, or not at all.
+- A group host counts as atproto here. It is the PDS of a group account, run by whoever the group chose rather than by an app's developer, and every app uses the same one. If it goes away, the group's lists stop syncing until the group moves to another host, just as a member's own records do when their PDS goes away.
 - Each writer's records come straight from that writer's PDS. Nothing aggregates them, so a poll of a shared space costs one `listWriters`, plus one `listRepoOps` for each writer who changed something.
 - Apps SHOULD bundle the attodo lexicons. They resolve only extension lexicons at run time (§4.10), and cache them.
-- **Browsers** run the same engine, straight from the page. Everything it needs is in WebCrypto: P-256 ECDSA for the credential key and request signatures, and P-256 ECDH, HKDF-SHA256 and HMAC-SHA256 for response MACs (§8.7). The credential key SHOULD be a non-extractable `CryptoKey` held in memory. The reference PDS answers cross-origin requests from any origin, accepts the space headers, and lets pages read the MAC and rate-limit headers on its responses (checked December 2026). attodo expects every PDS to do the same. One that doesn't has a bug to report to its implementer; it is not a reason to add a proxy.
+- **Browsers** run the same engine, straight from the page. Everything it needs is in WebCrypto: P-256 ECDSA for the credential key and request signatures, and P-256 ECDH, HKDF-SHA256 and HMAC-SHA256 for response MACs (§8.7). The credential key SHOULD be a non-extractable `CryptoKey` held in memory. The reference PDS answers cross-origin requests from any origin, accepts the space headers, and lets pages read the MAC and rate-limit headers on its responses (checked December 2026). attodo expects every PDS and group host to do the same. One that doesn't has a bug to report to its implementer; it is not a reason to add a proxy. *(Unverified: that the reference group host does, including the OAuth endpoints for group sessions.)*
 - **Signing in.** Browser apps are public OAuth clients whose client metadata is a static JSON file, so signing in needs no server either.
 
 ### 8.3 Persisted state
@@ -637,9 +634,9 @@ ensureCredential(s):
   cache { credential, key, expiry }                    # default 10 min, max 60
 ```
 
-The space host is the authority DID's `#atproto_pds`. Each read sent to a writer's PDS carries `Authorization: Atproto-Space-Credential <credential>`, an `Atproto-Space-Audience` header, and an RFC 9421 HTTP message signature made with `key`. To authenticate the commit and records it gets back, the client asks for a MAC with an `Accept-Signature` header, keyed by ECDH between a fresh key and the writer's `#atproto_kem` key, and the PDS returns the MAC in the response headers. Details are in proposal 0016.
+The space host is the authority DID's `#atproto_pds`, which for a shared space is the group's host. Each read sent to a writer's PDS carries `Authorization: Atproto-Space-Credential <credential>`, an `Atproto-Space-Audience` header, and an RFC 9421 HTTP message signature made with `key`. To authenticate the commit and records it gets back, the client asks for a MAC with an `Accept-Signature` header, keyed by ECDH between a fresh key and the writer's `#atproto_kem` key, and the PDS returns the MAC in the response headers. Details are in proposal 0016.
 
-Clients don't pass `authorizeSpaceSync`'s `notify` endpoint, because receiving it needs a server (§8.8), or a `clientAttestation`, because making one needs a confidential OAuth client with a server-held key (§3.2).
+Clients don't pass `authorizeSpaceSync`'s `notify` endpoint, because receiving it needs a server (§8.8), or a `clientAttestation`, because making one needs a confidential OAuth client with a server-held key.
 
 `AccountNotAuthorized` or `SpaceDeleted` means the user lost access. The client stops syncing the space, keeps the local copy read-only, and tells the user.
 
@@ -647,7 +644,7 @@ Clients don't pass `authorizeSpaceSync`'s `notify` endpoint, because receiving i
 
 Nothing pushes to an app, so every app polls:
 
-- **When.** On launch, on focus, after a flush, and on a timer: around 30 s in the foreground, and every few minutes in the background where the platform allows it. A poll is one `listWriters` per shared space, one own-repo check for the personal space, and one directory check per account with a pending request (§3.3). Nothing else is fetched unless something changed.
+- **When.** On launch, on focus, after a flush, and on a timer: around 30 s in the foreground, and every few minutes in the background where the platform allows it. A poll is one `listWriters` per joined shared space and per group's members space (for new lists and changes to the roster), one own-repo check for the personal space, one `listWriters` on the user's inbox (for invitations), and one `authorizeSpaceSync` per group with a pending join request (§3.3). Nothing else is fetched unless something changed.
 - **Notifications.** `authorizeSpaceSync`'s `notify` registration and `jetstream-spaces` both need a server to receive them, so apps don't rely on them. A client that happens to run on a server MAY use them as a cue to poll sooner. It MUST NOT apply records from a notification or a stream; it fetches them from the writer's PDS (§8.4).
 - **Closed apps.** While no page is open, a browser app can't sync or fire reminders, and there is no server to do either for it. Native apps schedule reminders (§4.9) as local notifications from the replica, so they fire offline (§12).
 
@@ -657,7 +654,7 @@ Nothing pushes to an app, so every app polls:
 | --- | --- | --- |
 | Reader | §3.3 discovery, §5.3 merge, §5.5, §6 views, §8.2 only atproto, §8.4 pull, §8.7 credentials | a CLI that prints Today |
 | Writer | + §5.2 clocks, §5.4 writing, §5.6, §8.5 push, §8.6 write budget | a single-user app |
-| Full | + §7 repeats, §3.2–3.3 sharing, §5.7 adoption | a full to-do app |
+| Full | + §7 repeats, §3.2–3.3 sharing through groups, §5.7 adoption | a full to-do app |
 
 ## 9. Interoperability checklist
 
@@ -668,11 +665,10 @@ A conforming writer MUST:
 3. never delete overlay records except to tombstone them (§5.6);
 4. use deterministic ids for plans (§4.9) and repeat instances (§7);
 5. not set `plan.schedule` for personal-space objects (§4.9);
-6. not set `allowedApps` on shared spaces, or use a policy that needs a server outside atproto (§3.1, §3.2);
-7. adopt before removing a member from a space (§5.7);
+6. create shared spaces only under groups, with `org.atgrp.policy`, and never use a policy that needs a server outside atproto (§3.1, §3.2);
+7. adopt before removing someone from a group or taking `write` away from one of their roles (§5.7);
 8. name its own extensions with NSIDs it controls, and write another app's extension only as that extension's lexicon describes (§4.10);
-9. as an owner, keep its directory in step with who can read its shared spaces (§3.3);
-10. stay within the write budget, putting the user's edits first and never retrying sooner than the host asks (§8.6).
+9. stay within the write budget, putting the user's edits first and never retrying sooner than the host asks (§8.6).
 
 A conforming reader MUST talk only to atproto hosts (§8.2), tolerate invalid data from other members (§5.5), apply the repair rules (§5.8) and view rules (§6), and validate any extension before using it (§4.10).
 
@@ -686,35 +682,37 @@ A conforming reader MUST talk only to atproto hosts (§8.2), tolerate invalid da
 
 ## 11. Security and privacy
 
-- **Not encrypted.** Spaces control access; they don't hide data from the infrastructure. Each member's PDS operator and the space host's operator can read records. Don't put secrets in notes.
+- **Not encrypted.** Spaces control access; they don't hide data from the infrastructure. Each member's PDS operator and the group host's operator can read records. Don't put secrets in notes.
 - **Every writer is equal.** Membership decides who may read or write a space. Among writers, though, anyone can change any register of any object, and the merge gives them the same power as the creator (§12).
 - **Plans stay private.** They live in your personal space, so your schedule, reminders, Today order and personal tags are never visible to other members.
 - **Extensions are as visible as their record.** An app's extension on a shared object can be read by every member and every app they use. Per-person data goes on plans, and secrets go nowhere (§4.10).
-- **URIs are visible.** A space URI exposes the authority's DID and the skey. Use TIDs, not descriptive names, as skeys. Knowing a space URI, or its owner's handle, grants nothing without membership.
-- **Requests stay between the two people.** Only the owner can read its requests space, so who asked, their message and the decision are visible to nobody else. A directory shows its members how many lists the owner shares, not what they're called.
+- **URIs are visible.** A space URI exposes the group's DID and the skey. Use TIDs, not descriptive names, as skeys. Knowing a space URI, or the group's handle, grants nothing without membership.
+- **Members see the group.** Members can usually read the group's roster, roles and space index (§3.2). The index shows how many lists a group has, including ones a member can't read, but not what they're called: titles live inside each list (§3.4). Join requests are kept privately by the group host, for those who manage the group's members.
 - **Bad data from members.** Records from other members are untrusted input: enforce lexicon limits and never execute or auto-open anything in them.
 
 ## 12. Open questions
 
 Each has a working answer in the draft. All are open to change.
 
-1. **Several approvers.** Approving requests means signing in as the owner account, so an organisation with several approvers shares that login, ideally for a dedicated account rather than its main one. [Atmosphere Groups](https://www.atmospheregroups.org/) lets admins act for a group with their own accounts, but needs a group host and a separate group account. Worth revisiting as it matures. *Draft: sign in as the owner account (§3.2).*
-2. **Shared vs personal When.** The draft keeps When on the object (shared), with a personal override in plans. The alternative is When always personal, which is simpler to explain for teams but makes single-user apps write two records per scheduled to-do. *Draft: shared plus override.*
-3. **Tags and assignees as sets.** Both are whole-value registers, so two people adding different tags at the same moment means one addition is lost. Add-wins sets would fix that but complicate the lexicons. *Draft: whole-value.*
-4. **Notes.** Whole-value, so concurrent edits to one note lose one side. A text CRDT (Yjs, Automerge, Loro) stored as bytes would fix it, at real cost to simple clients. *Draft: whole-value.*
-5. **Roles inside a space.** Membership only gives read or write on a space. Should attodo have finer roles, such as who can delete or rename? The protocol can't enforce them; clients could only ignore writes from members lacking a role, using a role list the owner publishes. *Draft: none.*
-6. **Request spam and refusals.** Anyone can write to a requests space, and refusals are never announced. Are rate limiting and exclusion in the owner's client enough? Should the requester learn of a refusal? *Draft: yes, and no.*
-7. **Repeat backfill.** Only the latest due occurrence gets materialized. Is that right for schedule-mode repeats such as a daily habit? *Draft: latest only.*
-8. **Reminders without a server.** A browser app can't fire reminders while it's closed. Web Push would need a server to send them, and attodo has none. Is that acceptable, or should the spec point people to native apps for reminders? *Draft: each app fires reminders from its own replica; browser apps only while open (§8.8).*
-9. **Tombstone collection.** Tombstones are kept forever. Fine for to-do volumes, but worth revisiting.
-10. **Shared Today ordering.** Today order is personal. Should a shared project's own order be the default when you have no `todayPosition`? *Draft: date, then position.*
-11. **Where extensions live.** The draft gives each record an `ext` property, declared in attodo's own lexicons, so apps never add undeclared fields to attodo's records. The alternative is a generic `at.todos.extension` collection in both space types, with one record per object and app. That would keep app data out of core records, but it adds a record type to sync and merge, and it loses the register machinery (adoption, moves, preservation) that `ext` entries get for free. *Draft: `ext` (§4.10).*
-12. **Joining new lists automatically.** When a directory shows a new list, should apps join it straight away or ask first? *Draft: show it as available and ask.*
+1. **Sharing with one person.** Every pair of people who share a list needs a group, which is a new account on a group host. A memberspace would be lighter, but it would bring back a second way to share, with its own discovery, invitations and requests. *Draft: groups only (§3.2).*
+2. **Who can create lists.** By default only a group's admins can create spaces, so in most groups a member can add to existing lists but can't start a new one. An app that creates a group for sharing could give the `member` role permission to create `at.todos.sharedSpace` spaces and write their `spaceInfo`. *Draft: leave it to the group's admins.*
+3. **Pending join requests on other devices.** `org.atgrp.requestJoin` writes nothing to the user's repo, so only the device that asked knows to check whether the user was admitted. *Draft: that device checks; the user's other apps find the group once it writes the confirmation (§3.3).*
+4. **Shared vs personal When.** The draft keeps When on the object (shared), with a personal override in plans. The alternative is When always personal, which is simpler to explain for teams but makes single-user apps write two records per scheduled to-do. *Draft: shared plus override.*
+5. **Tags and assignees as sets.** Both are whole-value registers, so two people adding different tags at the same moment means one addition is lost. Add-wins sets would fix that but complicate the lexicons. *Draft: whole-value.*
+6. **Notes.** Whole-value, so concurrent edits to one note lose one side. A text CRDT (Yjs, Automerge, Loro) stored as bytes would fix it, at real cost to simple clients. *Draft: whole-value.*
+7. **Roles inside a space.** A group gives each role read or write on a space, and nothing finer. Should attodo have finer rules, such as which roles can delete or rename? The group host can't enforce them, because members write to their own repos. Clients could only ignore writes from members whose roles lack them, using the roles the group publishes. *Draft: none.*
+8. **Repeat backfill.** Only the latest due occurrence gets materialized. Is that right for schedule-mode repeats such as a daily habit? *Draft: latest only.*
+9. **Reminders without a server.** A browser app can't fire reminders while it's closed. Web Push would need a server to send them, and attodo has none. Is that acceptable, or should the spec point people to native apps for reminders? *Draft: each app fires reminders from its own replica; browser apps only while open (§8.8).*
+10. **Tombstone collection.** Tombstones are kept forever. Fine for to-do volumes, but worth revisiting.
+11. **Shared Today ordering.** Today order is personal. Should a shared project's own order be the default when you have no `todayPosition`? *Draft: date, then position.*
+12. **Where extensions live.** The draft gives each record an `ext` property, declared in attodo's own lexicons, so apps never add undeclared fields to attodo's records. The alternative is a generic `at.todos.extension` collection in both space types, with one record per object and app. That would keep app data out of core records, but it adds a record type to sync and merge, and it loses the register machinery (adoption, moves, preservation) that `ext` entries get for free. *Draft: `ext` (§4.10).*
+13. **Joining new lists automatically.** When a group gets a new list you can read, should apps join it straight away or ask first? *Draft: show it as available and ask (§3.3).*
 
 ## References
 
 - Atproto spaces guide: https://atproto.com/guides/spaces, and spaces data: https://atproto.com/guides/spaces-data, and space sync: https://atproto.com/guides/space-sync
 - Permissioned data proposal 0016: https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data
 - Space lexicons: https://github.com/bluesky-social/atproto/tree/main/lexicons/com/atproto/space
-- Atmosphere Groups spec: https://www.atmospheregroups.org/spec/
+- Atmosphere Groups spec: https://www.atmospheregroups.org/spec/, and its lexicons: https://www.atmospheregroups.org/spec/lexicons/
+- Reference group host: https://github.com/bluesky-social/group-host
 - RFC 5545 §3.3.10 (RRULE), RFC 9421 (HTTP message signatures)

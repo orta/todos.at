@@ -5,7 +5,7 @@
     "main": {
       "type": "record",
       "key": "literal:self",
-      "description": "Written by a member into their own repo in a shared space to accept an invitation. Having written to the space makes it appear in com.atproto.space.listSpaces for every app the member uses. Delete it to leave.",
+      "description": "Written by a group member into their own repo in a shared space to add the list to their apps. Having written to the space makes it appear in com.atproto.space.listSpaces for every app the member uses. Delete it to leave the list; leaving the group is done through Atmosphere Groups.",
       "record": {
         "type": "object",
         "required": ["createdAt"],

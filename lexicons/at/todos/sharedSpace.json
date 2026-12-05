@@ -6,7 +6,7 @@
       "type": "space",
       "key": "any",
       "title": "Shared to-do lists",
-      "description": "Areas, projects and to-dos shared with the members of this space. Every member sees everything in it.",
+      "description": "Areas, projects and to-dos shared with an Atmosphere Group. The space's authority is the group, and its org.atgrp.policy decides which of the group's roles can read and write it. Everyone who can read it sees everything in it (SPEC.md §3).",
       "collections": [
         "at.todos.spaceInfo",
         "at.todos.join",
