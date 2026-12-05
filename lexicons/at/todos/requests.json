@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.requests",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "To-do access requests",
+      "description": "Where people ask an account for access to its shared to-do lists. Anyone can write a request; only the owner can read them (SPEC.md §3.3).",
+      "collections": ["at.todos.request", "at.todos.decision"]
+    }
+  }
+}

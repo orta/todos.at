@@ -1,0 +1,19 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.request",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "description": "Written by a person into their own repo in another account's requests space, asking for access to its shared to-do lists. Update it to ask again; delete it to withdraw.",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "message": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.item",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for a to-do. The record key is the to-do's id, shared by every author's overlay in the space; the to-do is the merge of all of them (SPEC.md §5). Every property except createdAt, deleted, clock and ext is a register with a matching clock entry, and so is each key of ext (SPEC.md §4.10).",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Written by the creator. Marks the object as existing. Merges as the earliest value."
+          },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+          "notes": {
+            "type": "string",
+            "maxLength": 100000,
+            "maxGraphemes": 10000,
+            "description": "Plain text. Apps may render it as CommonMark."
+          },
+          "status": { "type": "ref", "ref": "at.todos.defs#status" },
+          "schedule": { "type": "ref", "ref": "at.todos.defs#schedule" },
+          "deadline": { "type": "ref", "ref": "at.todos.defs#localDate" },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "tags": {
+            "type": "array",
+            "maxLength": 50,
+            "items": { "type": "string", "format": "record-key" },
+            "description": "Ids of at.todos.tag objects in the same space."
+          },
+          "assignees": {
+            "type": "array",
+            "maxLength": 20,
+            "items": { "type": "string", "format": "did" }
+          },
+          "trashed": { "type": "boolean" },
+          "repeat": {
+            "type": "ref",
+            "ref": "at.todos.defs#repeat",
+            "description": "Present on repeating templates. Templates are not listed as to-dos; their instances are."
+          },
+          "instanceOf": { "type": "ref", "ref": "at.todos.defs#instanceOf" },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "description": "Where the to-do sits, and its order there. At most one of area or project; heading requires project. With neither, the to-do is loose in its space.",
+      "properties": {
+        "area": { "type": "string", "format": "record-key" },
+        "project": { "type": "string", "format": "record-key" },
+        "heading": { "type": "string", "format": "record-key" },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "description": "When this author last wrote each register, as TIDs (SPEC.md §5.2).",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "notes": { "type": "string", "format": "tid" },
+        "status": { "type": "string", "format": "tid" },
+        "schedule": { "type": "string", "format": "tid" },
+        "deadline": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "tags": { "type": "string", "format": "tid" },
+        "assignees": { "type": "string", "format": "tid" },
+        "trashed": { "type": "string", "format": "tid" },
+        "repeat": { "type": "string", "format": "tid" },
+        "instanceOf": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

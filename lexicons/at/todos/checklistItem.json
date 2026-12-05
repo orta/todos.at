@@ -1,0 +1,47 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.checklistItem",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for a checklist item inside a to-do. A to-do has at most 100.",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+          "status": { "type": "ref", "ref": "at.todos.defs#status" },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": ["item"],
+      "properties": {
+        "item": { "type": "string", "format": "record-key" },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "status": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

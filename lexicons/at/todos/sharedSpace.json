@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.sharedSpace",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "any",
+      "title": "Shared to-do lists",
+      "description": "Areas, projects and to-dos shared with the members of this space. Every member sees everything in it.",
+      "collections": [
+        "at.todos.spaceInfo",
+        "at.todos.join",
+        "at.todos.area",
+        "at.todos.project",
+        "at.todos.heading",
+        "at.todos.item",
+        "at.todos.checklistItem",
+        "at.todos.tag"
+      ]
+    }
+  }
+}

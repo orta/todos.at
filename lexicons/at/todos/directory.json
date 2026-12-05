@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.directory",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "To-do list directory",
+      "description": "The shared to-do lists an account owns. Readable by everyone the account shares at least one list with. Titles stay inside each list (SPEC.md §3.3).",
+      "collections": ["at.todos.directoryEntry"]
+    }
+  }
+}

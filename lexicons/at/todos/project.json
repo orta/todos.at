@@ -1,0 +1,64 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.project",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for a project. Merged across authors like every attodo object (SPEC.md §5).",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+          "notes": { "type": "string", "maxLength": 100000, "maxGraphemes": 10000 },
+          "status": { "type": "ref", "ref": "at.todos.defs#status" },
+          "schedule": { "type": "ref", "ref": "at.todos.defs#schedule" },
+          "deadline": { "type": "ref", "ref": "at.todos.defs#localDate" },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "tags": {
+            "type": "array",
+            "maxLength": 50,
+            "items": { "type": "string", "format": "record-key" }
+          },
+          "trashed": { "type": "boolean" },
+          "repeat": { "type": "ref", "ref": "at.todos.defs#repeat" },
+          "instanceOf": { "type": "ref", "ref": "at.todos.defs#instanceOf" },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "properties": {
+        "area": { "type": "string", "format": "record-key" },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "notes": { "type": "string", "format": "tid" },
+        "status": { "type": "string", "format": "tid" },
+        "schedule": { "type": "string", "format": "tid" },
+        "deadline": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "tags": { "type": "string", "format": "tid" },
+        "trashed": { "type": "string", "format": "tid" },
+        "repeat": { "type": "string", "format": "tid" },
+        "instanceOf": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

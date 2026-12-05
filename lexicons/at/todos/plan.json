@@ -1,0 +1,97 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.plan",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "Your personal layer over one object or space, anywhere: things only you see. Lives only in your personal space. The record key is derived from subject (SPEC.md §4.9) so every device and app finds the same record.",
+      "record": {
+        "type": "object",
+        "required": ["subject", "clock"],
+        "properties": {
+          "subject": {
+            "type": "ref",
+            "ref": "at.todos.defs#objectRef",
+            "description": "What this plan is about. Never changes."
+          },
+          "schedule": {
+            "type": "ref",
+            "ref": "at.todos.defs#schedule",
+            "description": "Your own When for an object in a shared space; overrides the object's schedule for you. MUST NOT be set when the subject is in the personal space."
+          },
+          "reminder": { "type": "ref", "ref": "#reminder" },
+          "todayPosition": {
+            "type": "ref",
+            "ref": "at.todos.defs#position",
+            "description": "Order in your Today list."
+          },
+          "deadlineDismissed": {
+            "type": "ref",
+            "ref": "at.todos.defs#localDate",
+            "description": "The deadline you dismissed from Today. Has no effect once the deadline changes."
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 50,
+            "items": { "type": "string", "format": "record-key" },
+            "description": "Ids of tags in your personal space."
+          },
+          "placement": {
+            "type": "ref",
+            "ref": "#placement",
+            "description": "For a shared project or space: where it appears in your sidebar."
+          },
+          "include": {
+            "type": "string",
+            "knownValues": ["all", "assigned", "none"],
+            "description": "For a shared space, area or project: which of its to-dos appear in your Today, Upcoming, Anytime and Someday (SPEC.md §6.2). Defaults to 'all'."
+          },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "reminder": {
+      "type": "object",
+      "required": ["time"],
+      "properties": {
+        "time": {
+          "type": "ref",
+          "ref": "at.todos.defs#localTime",
+          "description": "Fires at this local time on the subject's effective schedule date. No date means no reminder."
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "properties": {
+        "area": {
+          "type": "string",
+          "format": "record-key",
+          "description": "An area in your personal space."
+        },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "schedule": { "type": "string", "format": "tid" },
+        "reminder": { "type": "string", "format": "tid" },
+        "todayPosition": { "type": "string", "format": "tid" },
+        "deadlineDismissed": { "type": "string", "format": "tid" },
+        "tags": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "include": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

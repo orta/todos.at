@@ -1,0 +1,55 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.tag",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for a tag. Tags belong to a space and can only be applied to objects in that space; personal tags on shared items go in plans (SPEC.md §4.9).",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 },
+          "shortcut": {
+            "type": "string",
+            "maxLength": 16,
+            "maxGraphemes": 1,
+            "description": "Keyboard shortcut key. Only meaningful in the personal space."
+          },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "type": "string",
+          "format": "record-key",
+          "description": "Parent tag id, for nested tags."
+        },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "shortcut": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.heading",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for a heading: a titled section inside a project.",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "archived": {
+            "type": "boolean",
+            "description": "Archived headings and their to-dos move to the Logbook."
+          },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": ["project"],
+      "properties": {
+        "project": { "type": "string", "format": "record-key" },
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "archived": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.join",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "description": "Written by a member into their own repo in a shared space to accept an invitation. Having written to the space makes it appear in com.atproto.space.listSpaces for every app the member uses. Delete it to leave.",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

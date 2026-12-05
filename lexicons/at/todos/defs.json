@@ -1,0 +1,128 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.defs",
+  "description": "Definitions shared by attodo records. See SPEC.md.",
+  "defs": {
+    "objectRef": {
+      "type": "object",
+      "description": "Identifies a logical attodo object: the merge of every author's overlay with this collection and record key in this space (SPEC.md §5). With collection and id omitted, identifies the space itself.",
+      "required": ["space"],
+      "properties": {
+        "space": { "type": "string", "format": "space-ref" },
+        "collection": { "type": "string", "format": "nsid" },
+        "id": { "type": "string", "format": "record-key" }
+      }
+    },
+    "localDate": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 10,
+      "description": "A floating calendar date, YYYY-MM-DD, with no time zone. 'Today' is always the viewer's local date."
+    },
+    "localTime": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 5,
+      "description": "A floating 24-hour wall-clock time, HH:MM, with no time zone."
+    },
+    "position": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Order key. Siblings sort by comparing positions as byte strings, ties broken by id. Generate with any fractional-indexing algorithm (SPEC.md §4.2)."
+    },
+    "status": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "knownValues": ["open", "completed", "canceled"],
+          "description": "Unknown values are treated as open."
+        },
+        "at": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When the item was completed or canceled. Absent while open."
+        },
+        "by": {
+          "type": "string",
+          "format": "did",
+          "description": "Who completed or canceled it."
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "description": "When to work on something. If date is set it decides the view and start is ignored; otherwise start decides (SPEC.md §6).",
+      "required": ["start"],
+      "properties": {
+        "start": {
+          "type": "string",
+          "knownValues": ["inbox", "anytime", "someday"],
+          "description": "'inbox' only has meaning in the personal space; elsewhere it is treated as 'anytime'. Unknown values are treated as 'anytime'."
+        },
+        "date": { "type": "ref", "ref": "#localDate" },
+        "evening": {
+          "type": "boolean",
+          "description": "Show in the This Evening part of Today."
+        }
+      }
+    },
+    "deletion": {
+      "type": "object",
+      "description": "Permanent tombstone. Once any overlay carries one, the object is gone (SPEC.md §5.6).",
+      "required": ["at"],
+      "properties": {
+        "at": { "type": "string", "format": "datetime" },
+        "movedTo": {
+          "type": "ref",
+          "ref": "#objectRef",
+          "description": "Set when the object was moved to another space; points at the copy."
+        }
+      }
+    },
+    "repeat": {
+      "type": "object",
+      "description": "Makes a to-do or project a repeating template (SPEC.md §7).",
+      "required": ["rule", "anchor"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "An RFC 5545 RRULE value without the 'RRULE:' prefix, limited to FREQ, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, COUNT and date-form UNTIL. Example: FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH"
+        },
+        "mode": {
+          "type": "string",
+          "knownValues": ["schedule", "afterCompletion"],
+          "default": "schedule",
+          "description": "'schedule': occurrences follow the rule from anchor. 'afterCompletion': the next occurrence is FREQ x INTERVAL after the previous instance was completed; only FREQ and INTERVAL apply."
+        },
+        "anchor": {
+          "type": "ref",
+          "ref": "#localDate",
+          "description": "The first occurrence (DTSTART)."
+        },
+        "deadlineOffsetDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650,
+          "description": "If set, each instance gets deadline = occurrence date + this many days."
+        },
+        "paused": { "type": "boolean" }
+      }
+    },
+    "instanceOf": {
+      "type": "object",
+      "description": "Marks an object as the instance of a repeating template for one occurrence.",
+      "required": ["template", "date"],
+      "properties": {
+        "template": {
+          "type": "string",
+          "format": "record-key",
+          "description": "Id of the template, in the same space and collection."
+        },
+        "date": { "type": "ref", "ref": "#localDate" }
+      }
+    }
+  }
+}

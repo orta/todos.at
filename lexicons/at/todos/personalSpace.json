@@ -1,0 +1,21 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.personalSpace",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Private to-dos",
+      "description": "Your own areas, projects and to-dos, and your personal plans for to-dos in shared spaces. One per account, readable only by you.",
+      "collections": [
+        "at.todos.area",
+        "at.todos.project",
+        "at.todos.heading",
+        "at.todos.item",
+        "at.todos.checklistItem",
+        "at.todos.tag",
+        "at.todos.plan"
+      ]
+    }
+  }
+}

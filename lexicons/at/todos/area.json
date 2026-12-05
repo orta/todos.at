@@ -1,0 +1,49 @@
+{
+  "lexicon": 1,
+  "id": "at.todos.area",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "One author's overlay for an area: an ongoing sphere of responsibility that groups projects and to-dos and is never completed.",
+      "record": {
+        "type": "object",
+        "required": ["clock"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "deleted": { "type": "ref", "ref": "at.todos.defs#deletion" },
+          "title": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+          "tags": {
+            "type": "array",
+            "maxLength": 50,
+            "items": { "type": "string", "format": "record-key" }
+          },
+          "placement": { "type": "ref", "ref": "#placement" },
+          "ext": {
+            "type": "unknown",
+            "description": "App extensions. Keys are NSIDs; each value follows the lexicon its key names. Each key is its own register, clocked in clock.ext (SPEC.md §4.10)."
+          },
+          "clock": { "type": "ref", "ref": "#clock" }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "properties": {
+        "position": { "type": "ref", "ref": "at.todos.defs#position" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "format": "tid" },
+        "tags": { "type": "string", "format": "tid" },
+        "placement": { "type": "string", "format": "tid" },
+        "ext": {
+          "type": "unknown",
+          "description": "Clocks for app extensions: one TID per key in ext."
+        }
+      }
+    }
+  }
+}
