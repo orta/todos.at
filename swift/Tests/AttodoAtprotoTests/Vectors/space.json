@@ -1,0 +1,42 @@
+{
+  "kem": {
+    "authorPrivateKey": "ab692b4e90026bcbe30b800a32c32f06d91d2c8a12731c53a012e6a133d77da7",
+    "authorDidKey": "did:key:zDnaenqBxp7noA9z7Q9BeJFsAU7rvKPYrfiftPR4tm6TBMQFx",
+    "keyShare": "did:key:zDnaekwvGtVw1FoSxgRVKFgsYVtTYEKKyRWyv7LjX8YvPCfZU",
+    "sharedSecret": "7a24d000879e610c96dabf6a77fd2cd3eb3ba189b9cb13262b860f314ef401fc"
+  },
+  "commitMacRequest": "mac=(\"atproto-space-commit\";sf);keyid=\"did:key:zDnaekwvGtVw1FoSxgRVKFgsYVtTYEKKyRWyv7LjX8YvPCfZU\";tag=\"atproto-space-commit\"",
+  "recordMacRequest": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaekwvGtVw1FoSxgRVKFgsYVtTYEKKyRWyv7LjX8YvPCfZU\";tag=\"atproto-space-record\"",
+  "commit": {
+    "ver": 1,
+    "repo": "did:plc:alice",
+    "space": "at:space/did:plc:group/at.todos.sharedSpace/kitchen",
+    "rev": "3mwcj3b6uak2f",
+    "data": {
+      "$bytes": "AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tk"
+    }
+  },
+  "commitMacHeaders": {
+    "atproto-space-commit": "ver=1, repo=\"did:plc:alice\", space=\"at:space/did:plc:group/at.todos.sharedSpace/kitchen\", rev=\"3mwcj3b6uak2f\", data=:AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tk=:",
+    "signature-input": "mac=(\"atproto-space-commit\";sf);keyid=\"did:key:zDnaekwvGtVw1FoSxgRVKFgsYVtTYEKKyRWyv7LjX8YvPCfZU\";tag=\"atproto-space-commit\"",
+    "signature": "mac=:RC12rU8eFTFMtGQ88/lSETmJoR0gTzMvtp5r8oYAkxo=:"
+  },
+  "record": {
+    "uri": "at:space/did:plc:group/at.todos.sharedSpace/kitchen/did:plc:alice/at.todos.item/3mwcj3b6uak2f",
+    "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"
+  },
+  "recordMacHeaders": {
+    "atproto-space-record": "uri=\"at:space/did:plc:group/at.todos.sharedSpace/kitchen/did:plc:alice/at.todos.item/3mwcj3b6uak2f\", cid=\"bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm\"",
+    "signature-input": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaekwvGtVw1FoSxgRVKFgsYVtTYEKKyRWyv7LjX8YvPCfZU\";tag=\"atproto-space-record\"",
+    "signature": "mac=:4aWkDyfZlw2E2qq8ZmOXweKIyasuTRHFHHViadJc0W8=:"
+  },
+  "credential": {
+    "keyDid": "did:key:zDnaed2k5DBFxcWp7mQ8iS8mEpkLzzM4jSxxNZ1iZohHmQeVK",
+    "headers": {
+      "authorization": "Atproto-Space-Credential eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2ln",
+      "atproto-space-audience": "did:plc:alice",
+      "signature-input": "sig=(\"authorization\" \"atproto-space-audience\");tag=\"atproto-space-credential\"",
+      "signature": "sig=:wTnqJN8GghME82tAi2x5SeDeC/zuJKQ4O57XW7BtQdVxWy75kJprDEyZf/BcnwxwkEC5QTpbDx7M71JfEpVXlg==:"
+    }
+  }
+}

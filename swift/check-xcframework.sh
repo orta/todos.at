@@ -55,7 +55,7 @@ for lib in "$xcf"/*/libattodo.a; do
 done
 if $failed; then exit 1; fi
 
-export MACOSX_DEPLOYMENT_TARGET=13.0
+export MACOSX_DEPLOYMENT_TARGET=14.0
 macos=$(ls -d "$xcf"/macos-*)
 rm -rf "$work"
 mkdir -p "$work"

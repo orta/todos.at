@@ -69,9 +69,13 @@ function grantsReadSelf(scope: string, did: string, target: { spaceType: string;
   })
 }
 
+// No parameter properties here: Node runs this file as it is, for the Swift
+// package's tests (swift/Tests/fake-host.mjs).
 class Refusal extends Error {
-  constructor(readonly response: Response) {
+  readonly response: Response
+  constructor(response: Response) {
     super('refused')
+    this.response = response
   }
 }
 
@@ -222,6 +226,28 @@ export class FakeHost {
         const headers = await this.mac(request, RECORD_MAC_PROFILE, repoDid, (params) => createRecordMacHeaders(uri as AtUriString, record.cid, params))
         void space
         return Response.json(lexToJson({ uri, cid: record.cid.toString(), value: record.value }), { headers })
+      }
+      case 'com.atproto.space.listRecords': {
+        const [, repoDid, repo] = this.repo(p('space'), p('repo'))
+        this.log.push({ nsid, ...(await this.reader(request, repoDid, oauth)) })
+        const after = p('cursor') ?? ''
+        const limit = Number(p('limit') ?? 50)
+        const page = [...repo.records]
+          .filter(([path]) => path > after && (!p('collection') || path.startsWith(`${p('collection')}/`)))
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+        const records = page.slice(0, limit).map(([path, r]) => {
+          const [collection, rkey] = path.split('/') as [string, string]
+          return { collection, rkey, cid: r.cid.toString(), ...(p('excludeValues') === 'true' ? {} : { value: r.value }) }
+        })
+        const more = page.length > limit
+        return Response.json(lexToJson({ records, ...(more ? { cursor: page[limit - 1]![0] } : {}) }))
+      }
+      case 'com.atproto.space.getLatestCommit': {
+        const [space, repoDid, repo] = this.repo(p('space'), p('repo'))
+        this.log.push({ nsid, ...(await this.reader(request, repoDid, oauth)) })
+        const commit = this.commit(space, repoDid, repo)
+        const headers = await this.mac(request, COMMIT_MAC_PROFILE, repoDid, (params) => createCommitMacHeaders(commit, params))
+        return Response.json(lexToJson({ commit }), { headers })
       }
       case 'com.atproto.space.getRepo': {
         const [space, repoDid, repo] = this.repo(p('space'), p('repo'))

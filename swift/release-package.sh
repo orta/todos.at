@@ -26,6 +26,8 @@ source="https://github.com/orta/todos.at/blob/$tag"
 
 mkdir -p "$dir"
 cp -R "$here/Sources" "$here/Tests" "$here/LICENSE" "$dir/"
+# The scripts beside the tests need the rest of todos.at.
+rm -f "$dir"/Tests/*.mjs
 printf '/.build\n/.swiftpm\n' > "$dir/.gitignore"
 
 # Package.swift, with its comment replaced and the XCFramework coming from the

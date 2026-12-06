@@ -48,8 +48,8 @@ if $release; then profile=ffi; else profile=release; fi
 
 # Matching Package.swift's platforms, so the library's objects (blake3's C and
 # assembly included) aren't marked for newer systems than the app.
-export MACOSX_DEPLOYMENT_TARGET=13.0
-export IPHONEOS_DEPLOYMENT_TARGET=16.0
+export MACOSX_DEPLOYMENT_TARGET=14.0
+export IPHONEOS_DEPLOYMENT_TARGET=17.0
 
 installed=$(cd "$rust" && rustup target list --installed)
 

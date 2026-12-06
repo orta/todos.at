@@ -54,8 +54,15 @@ jobs:
       - run: swift/build-xcframework.sh --release
       - name: The XCFramework exports only the C API, and links alone and next to another Rust library
         run: swift/check-xcframework.sh
-      - run: swift test
-        working-directory: swift
+      # For the interop tests, which sync over AttodoAtproto's transport
+      # against the JS tests' fake host (@atproto/space's own host code).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: The Swift tests, the interop tests included
+        run: swift/interop.sh
 
   # The .NET library, over the C library.
   dotnet:

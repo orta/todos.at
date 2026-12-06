@@ -2,7 +2,10 @@
 
 The attodo sync engine for Swift apps on macOS and iOS. It's the same Rust engine the crate and the npm package are, built as a C library ([`rust/attodo-ffi`](../rust/attodo-ffi)) and wrapped in Swift. So a Swift app agrees with every other attodo app on what "done" or "today" means and on what each list holds.
 
-The engine merges, syncs, verifies and builds the lists. Your app supplies the network: a `Transport` that sends the engine's requests to atproto hosts with the user's OAuth session and space credentials.
+It has two libraries:
+
+- `Attodo`, the engine. It merges, syncs, verifies and builds the lists, and sends its requests through a `Transport`.
+- `AttodoAtproto`, the engine on atproto: OAuth sign-in (in a sheet, or in the person's own browser), the `Transport` that syncs over atproto spaces with space credentials and checked MACs, and finding the user's spaces. An app shows the sign-in and the lists, and this does the rest.
 
 ## Add it
 
@@ -11,6 +14,8 @@ The engine merges, syncs, verifies and builds the lists. Your app supplies the n
 ```
 
 Or in Xcode: File › Add Package Dependencies…, with `https://github.com/orta/attodo-swift`. You don't need Rust: the engine comes already built, as an XCFramework attached to each [todos.at release](https://github.com/orta/todos.at/releases). It's a static library, so there's nothing to embed or sign, and it adds about 1 MB to an app for each architecture.
+
+Add the `Attodo` and `AttodoAtproto` products to your app's target. They need macOS 14 or iOS 17.
 
 Each todos.at release makes `attodo-swift` from [`swift/`](../swift) in todos.at, at the same version. Changes and issues go to todos.at.
 
@@ -34,7 +39,7 @@ To try a change in an app, add `swift/` as a local package (in Xcode: File › A
 .package(path: "../todos.at/swift")
 ```
 
-`swift test` runs the package's tests on the engine's simulated network.
+`swift test` runs the package's tests: the engine's on its simulated network, and `AttodoAtproto`'s against `@atproto/space`'s own key shares, MACs and signatures (in `Tests/AttodoAtprotoTests/Vectors`, made by `node Tests/make-vectors.mjs`) and against a fake OAuth server. `./interop.sh` runs them with the interop tests too, which sync over the transport against the JS tests' fake atproto host, served by `Tests/fake-host.mjs`. It needs Node and `yarn install` at the root.
 
 ## Use it
 
@@ -65,4 +70,18 @@ let saved = try device.toJSON()
 
 `Device` is safe to use from any task: the library locks each device, and a sync doesn't hold the lock while it waits on the network, so edits made during a sync apply at once and are kept. Cancelling the task that runs `sync` ends it at its next request.
 
-The guide in [`docs/swift.md`](../docs/swift.md) covers the transport, signing in, finding the user's spaces, saving the device and when to sync.
+On atproto, sign in and sync over the session's transport:
+
+```swift
+import AttodoAtproto
+
+let client = OAuthClient.hosted(metadataURL: "https://example.com/oauth-client-metadata.json", redirectURI: "com.example:/oauth")
+let auth = AtprotoAuth(client: client, store: KeychainSessionStore(service: "com.example.todos"))
+// The session from last time, or a sign-in in a sheet over the app.
+let restored = auth.restore()
+let session = if let restored { restored } else { try await auth.signIn("alice.bsky.social") }
+let personal = try await session.personalSpace()
+let report = try await device.sync(personal, over: session.transport)
+```
+
+The guide in [`docs/swift.md`](../docs/swift.md) covers signing in, the transport, finding the user's spaces, saving the device and when to sync.

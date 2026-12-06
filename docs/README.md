@@ -16,7 +16,7 @@ These guides cover how to put the engine in an app, one platform at a time.
 | C# and .NET | `libattodo`, through the [`Attodo` .NET library](../dotnet) | [csharp.md](csharp.md) |
 | GTK apps on Linux | the Rust crate, with gtk4-rs; or `libattodo` from C, Vala or Python | [gtk.md](gtk.md) |
 
-Each app also needs a transport: the code that carries the engine's requests to atproto hosts. [transport.md](transport.md) covers what it has to do. In JavaScript, [`attodo-atproto`](../atproto) is one. On every other platform, you write one.
+Each app also needs a transport: the code that carries the engine's requests to atproto hosts. [transport.md](transport.md) covers what it has to do. In JavaScript, [`attodo-atproto`](../atproto) is one, and in Swift, the package's `AttodoAtproto` library is one, with OAuth sign-in. On every other platform, you write one.
 
 **Status.** The spec is a draft ([SPEC.md](../SPEC.md), draft 1), and so is everything here. The C library and the Swift and .NET packages aren't published yet: you build them from this repository.
 
