@@ -28,14 +28,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: The tag matches every version
         run: node scripts/versions.mjs --check "$GITHUB_REF_NAME"
-      # Before anything is published: if npm won't trust this run, stop here,
-      # with npm's reason.
-      - name: npm trusts this workflow
-        run: |
-          for pkg in attodo-sync @orta/attodo; do
-            scripts/npm-token.sh "$pkg" > /dev/null
-            echo "$pkg: trusted"
-          done
       - run: rustup toolchain install
         working-directory: rust
       - uses: taiki-e/install-action@v2
@@ -44,9 +36,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Yarn installs and builds; npm publishes. Trusted publishing needs npm
+      # 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn build
+
+      # Before anything is published: a dry run makes the same OIDC token
+      # exchange as a publish. If npm won't trust this run, stop with npm's
+      # reason, which a real publish only logs at --loglevel verbose.
+      - name: npm trusts this workflow
+        run: |
+          for pkg in attodo-sync @orta/attodo; do
+            log=$(npm publish -w "$pkg" --dry-run --loglevel verbose 2>&1) || true
+            if ! grep -q "oidc Successfully retrieved and set token" <<<"$log"; then
+              echo "::error::npm won't trust this run to publish $pkg: $(grep -E 'verbose oidc|ERR!' <<<"$log" | tail -3)"
+              exit 1
+            fi
+            echo "$pkg: trusted"
+          done
 
       - uses: rust-lang/crates-io-auth-action@v1
         id: crates-io
@@ -69,7 +78,9 @@ jobs:
           case "$version" in *-*) tag=next ;; esac
           # The engine first: the CLI depends on it.
           for pkg in attodo-sync @orta/attodo; do
-            token=$(scripts/npm-token.sh "$pkg")
-            echo "::add-mask::$token"
-            YARN_NPM_AUTH_TOKEN="$token" yarn workspace "$pkg" npm publish --access public --provenance --tag "$tag" --tolerate-republish
+            if [ "$(npm view "$pkg@$version" version 2>/dev/null)" = "$version" ]; then
+              echo "$pkg $version is already on npm"
+            else
+              npm publish -w "$pkg" --access public --provenance --tag "$tag"
+            fi
           done
