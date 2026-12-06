@@ -4,7 +4,7 @@ An open spec for to-do apps on [atproto](https://atproto.com), using [spaces](ht
 
 The data model follows Things 3: areas, projects, headings, to-dos, checklists and tags, plus Inbox, Today, Upcoming, Anytime, Someday and Logbook.
 
-**Status:** Draft 0. Under discussion, not stable. Lexicons live under `at.todos.*`, published from `todos.at`.
+**Status:** Draft 0. Under discussion, not stable. Lexicons live under `at.todos.*`, published from `todos.at` ([RELEASING.md](RELEASING.md#the-lexicons)).
 
 ## What's here
 

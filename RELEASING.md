@@ -29,6 +29,20 @@ git push origin main v0.2.0
 
 A prerelease version (`0.2.0-rc.1`) goes to npm under the `next` tag rather than `latest`, and its GitHub release is marked as a prerelease. `node scripts/versions.mjs` with no argument prints the versions, and fails if they differ.
 
+## The lexicons
+
+Servers fetch the space types before they grant their OAuth scopes, and check writes against their collections ([SPEC §3.1](SPEC.md#31-space-types)). Until they can, signing in to any attodo app fails with `invalid_scope`: "Unable to retrieve space declarations". So `lexicons/` is published too, as `com.atproto.lexicon.schema` records in orta.io's repo (`did:plc:t732otzqvkch7zz5d37537ry`). The DNS TXT record `_lexicon.todos.at`, `did=did:plc:t732otzqvkch7zz5d37537ry`, tells servers where they are.
+
+The lexicons aren't versioned with the packages: they go out when they change. `.github/workflows/lexicons.yml` runs on the GitHub mirror when a push to `main` changes `lexicons/`. Once CI passes, it publishes them with `scripts/lexicons.mjs`, which writes the lexicons that are new or changed, in one commit, then checks them the way a server reads them. It never deletes a record: a lexicon removed from `lexicons/` stays published, and `check` lists it. The run fails if `_lexicon.todos.at` doesn't name orta.io, since servers wouldn't find them.
+
+So a change to the lexicons is live once its push to `main` has gone through. Merge it before the apps that need it ship. To run the workflow without a change, such as after replacing the app password, use "Run workflow" on its page. The script runs from a checkout too:
+
+```sh
+node scripts/lexicons.mjs check                       # what servers find, through the DNS record
+node scripts/lexicons.mjs publish orta.io --dry-run   # what it would write
+node scripts/lexicons.mjs publish orta.io             # asks for an app password, or reads ATPROTO_APP_PASSWORD
+```
+
 ## How publishing is set up
 
 Both registries trust `release.yml` through trusted publishing (OIDC, environment `release`), so no token is stored for them. Versions the workflow publishes to npm carry provenance, which links each one to the commit and run that built it. To stop a tag alone from publishing, require a reviewer for the `release` environment on GitHub.
@@ -43,6 +57,11 @@ The Swift package needs the one stored secret: a workflow's own token can write 
 4. In the mirror, under Settings › Environments › `release`, add `attodo-swift-deploy` (the private key) as the secret `SWIFT_DEPLOY_KEY`. Then delete both files.
 
 The XCFramework is attached to the release with the workflow's own token, which has `contents: write` in that job only.
+
+The lexicons need an app password for orta.io, because atproto has no trusted publishing. An app password can write anything in the account's repo, so make one just for this, and you can revoke it without touching anything else:
+
+1. In Bluesky, under Settings › Privacy and Security › App Passwords, add one named "todos.at lexicons".
+2. Copy it, then store it in the mirror's `release` environment as the secret `LEXICONS_APP_PASSWORD`: `pbpaste | gh secret set LEXICONS_APP_PASSWORD --env release --repo orta/todos.at`.
 
 ## By hand
 

@@ -12,5 +12,9 @@
     "build": "yarn workspace attodo-sync build && yarn workspace attodo-atproto build && yarn workspace @orta/attodo build",
     "test": "yarn workspace attodo-atproto test && yarn workspace @orta/attodo test",
     "typecheck": "yarn workspace attodo-atproto typecheck && yarn workspace @orta/attodo typecheck"
+  },
+  "devDependencies": {
+    "@atproto/lex-document": "^0.2.0",
+    "@atproto/lex-resolver": "^0.4.13"
   }
 }

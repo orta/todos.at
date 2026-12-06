@@ -1,0 +1,51 @@
+# Publishes lexicons/ when a change to it reaches main on the GitHub mirror:
+# the com.atproto.lexicon.schema records in orta.io's repo, which the DNS
+# record _lexicon.todos.at points servers to (RELEASING.md). Only what's new
+# or changed is written, so running it again does nothing.
+#
+# It signs in with an app password, the release environment's
+# LEXICONS_APP_PASSWORD secret.
+name: Lexicons
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - lexicons/**
+      - scripts/lexicons.mjs
+      - .github/workflows/lexicons.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, oldest first, and a newer push replaces a run still
+# waiting: an older commit's lexicons never land after a newer one's.
+concurrency:
+  group: lexicons
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Publish lexicons/ as orta.io
+        env:
+          ATPROTO_APP_PASSWORD: ${{ secrets.LEXICONS_APP_PASSWORD }}
+        run: |
+          if [ -z "$ATPROTO_APP_PASSWORD" ]; then
+            echo "::error::the release environment has no LEXICONS_APP_PASSWORD to sign in to orta.io with: see RELEASING.md"
+            exit 1
+          fi
+          node scripts/lexicons.mjs publish orta.io

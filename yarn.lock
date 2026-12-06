@@ -1192,6 +1192,9 @@ __metadata:
 "attodo-workspace@workspace:.":
   version: 0.0.0-use.local
   resolution: "attodo-workspace@workspace:."
+  dependencies:
+    "@atproto/lex-document": "npm:^0.2.0"
+    "@atproto/lex-resolver": "npm:^0.4.13"
   languageName: unknown
   linkType: soft
 
