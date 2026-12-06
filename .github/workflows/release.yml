@@ -76,7 +76,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           tag=latest
           case "$version" in *-*) tag=next ;; esac
-          # The engine first: the CLI depends on it.
+          # The engine first: the CLI depends on it. npm warns that
+          # @orta/attodo's bin "was invalid and removed": Yarn writes the bin
+          # as a string, and npm publishes it as { "attodo": "dist/cli.js" }.
           for pkg in attodo-sync @orta/attodo; do
             if [ "$(npm view "$pkg@$version" version 2>/dev/null)" = "$version" ]; then
               echo "$pkg $version is already on npm"

@@ -51,7 +51,6 @@ jobs:
       - run: yarn build
       - run: yarn typecheck
       - run: yarn test
-      # npm publishes both packages. It warns that @orta/attodo's bin "was
-      # invalid and removed": Yarn writes the bin as a string, and npm turns it
-      # back into { "attodo": "dist/cli.js" }, which is what it publishes.
-      - run: npm publish --dry-run -w attodo-sync -w @orta/attodo
+      # What npm would publish. Not `npm publish --dry-run`: that fails once
+      # the version is on npm, which it is from each release until the next.
+      - run: npm pack --dry-run -w attodo-sync -w @orta/attodo
