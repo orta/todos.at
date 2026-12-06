@@ -1,6 +1,6 @@
 {
   "name": "attodo-atproto",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The attodo sync engine on atproto: a Transport for attodo-sync over @atproto/lex-space, finding the user's spaces, and the at.todos lexicons",
   "keywords": [
     "atproto",
@@ -49,12 +49,12 @@
     "@atproto/syntax": "^0.8.0"
   },
   "peerDependencies": {
-    "attodo-sync": "0.2.0"
+    "attodo-sync": "0.3.0"
   },
   "devDependencies": {
     "@atproto/crypto": "^0.5.9",
     "@atproto/space": "^0.1.0",
-    "attodo-sync": "0.2.0",
+    "attodo-sync": "0.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

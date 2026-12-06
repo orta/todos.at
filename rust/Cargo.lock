@@ -30,7 +30,7 @@ checksum = "d92bec98840b8f03a5ff5413de5293bfcd8bf96467cf5452609f939ec6f5de16"
 
 [[package]]
 name = "attodo-ffi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "attodo-json",
  "attodo-sync",
@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "attodo-json"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "attodo-sync",
  "serde_json",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "attodo-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "attodo-sync",
  "stateright",
@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "attodo-sync"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "data-encoding",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "attodo-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "attodo-json",
  "attodo-sync",

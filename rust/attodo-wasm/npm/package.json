@@ -1,6 +1,6 @@
 {
   "name": "attodo-sync",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The attodo sync engine for JavaScript: to-dos on atproto permissioned spaces, compiled from Rust to WebAssembly",
   "keywords": [
     "atproto",
