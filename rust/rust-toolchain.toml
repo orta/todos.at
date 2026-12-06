@@ -1,0 +1,5 @@
+[toolchain]
+channel = "1.93.1"
+components = ["rustfmt", "clippy"]
+# For attodo-wasm, the engine as WebAssembly.
+targets = ["wasm32-unknown-unknown"]

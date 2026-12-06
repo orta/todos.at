@@ -1,0 +1,15 @@
+{
+  "name": "attodo-workspace",
+  "private": true,
+  "description": "attodo: the sync engine for JavaScript (attodo-sync) and the terminal app (attodo)",
+  "packageManager": "yarn@4.18.1",
+  "workspaces": [
+    "rust/attodo-wasm/npm",
+    "node"
+  ],
+  "scripts": {
+    "build": "yarn workspace attodo-sync build && yarn workspace @orta/attodo build",
+    "test": "yarn workspace @orta/attodo test",
+    "typecheck": "yarn workspace @orta/attodo typecheck"
+  }
+}

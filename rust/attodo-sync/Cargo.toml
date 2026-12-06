@@ -1,0 +1,27 @@
+[package]
+name = "attodo-sync"
+description = "The attodo sync engine: to-dos that sync through atproto permissioned spaces, merged per field, verified against each repo's commits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["atproto", "sync", "crdt", "todo", "local-first"]
+categories = ["data-structures", "network-programming", "asynchronous"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+# Checks our RFC 4648 encoder against a well-used one.
+data-encoding.workspace = true
+
+[lints]
+workspace = true

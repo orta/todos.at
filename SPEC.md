@@ -1,6 +1,6 @@
 # attodo: interoperable to-dos on atproto spaces
 
-**Status:** Draft 0, 2026-12-05. Nothing here is stable.
+**Status:** Draft 1, 2026-12-06. Nothing here is stable. [Changes from draft 0](#changes-from-draft-0) are listed at the end.
 **Namespace:** `at.todos.*`, published from the domain `todos.at` (§3.1).
 
 MUST, SHOULD and MAY are used as in RFC 2119. "Spaces" means atproto permissioned spaces as specified in [proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) (public beta, December 2026). "Groups" means [Atmosphere Groups](https://www.atmospheregroups.org/spec/) (beta, December 2026), whose `org.atgrp.*` lexicons Bluesky PBC publishes. Statements marked *(unverified)* still need checking against the reference implementations.
@@ -137,7 +137,9 @@ Someone without an inbox can't be invited. Give them the group's handle instead,
 
 **Leaving.** To leave a list, delete your `join` record. To leave the group, call `org.atgrp.leaveGroup` and delete your confirmation. That takes you out of all of the group's spaces. A leaving member SHOULD NOT call `clearRecords`, because their overlays may hold the winning values for other people's work (§5.7).
 
-**Losing access.** Removing someone from a group, or taking `write` away from one of their roles, removes them from the writer set of the group's spaces. A client that does either MUST adopt first (§5.7). Groups apps that know nothing about to-dos won't, so the other members' fallback adoption is what normally catches it. A joined space the user can no longer read fails `authorizeSpaceSync` with `AccountNotAuthorized`. The client shows it as "no longer shared with you" and stops syncing it.
+**Losing access.** Removing someone from a group, or taking `write` away from one of their roles, removes them from the writer set of the group's spaces. A client that does either MUST adopt first (§5.7). Groups apps that know nothing about to-dos won't, so the other members' fallback adoption is what normally catches it. A joined space the user can no longer read fails `authorizeSpaceSync` with `AccountNotAuthorized`. The client shows it as "no longer shared with you" and stops syncing it, but asks again now and then (§8.7).
+
+**Being removed and re-added.** When the space host lists a `repoRemoved` entry for the user's own repo, the client marks the space as unlisted, and does nothing else. The space stays writable, and the client tells the user that their changes aren't reaching the other members. `removeWriter` adds an account back on its next authorized write. So if the group still lets the user write (they were re-added, or given `write` back), their next write lists them again. If it lets them read but not write, the space stays unlisted. If it doesn't let them read either, the space host refuses their reads, and the space is lost as above. Treating one's own removal as losing write access would leave a re-added member read-only for good, since nothing tells them they were re-added.
 
 ### 3.4 Space info
 
@@ -192,6 +194,12 @@ Every other top-level property is a **register**: a single value, replaced whole
 | local time | `HH:MM`, 24-hour, no time zone | reminders |
 | datetime | atproto datetime (an instant) | when something happened: `createdAt`, `status.at`, `deleted.at` |
 | position | order-key string, max 256 bytes | sibling order |
+
+A register whose value is invalid is dropped (§5.5), which changes the merge, so every implementation must accept exactly the same values:
+
+- A **local date** is ten ASCII characters, `YYYY-MM-DD`, naming a day that exists in the proleptic Gregorian calendar. `2026-02-29` is invalid.
+- A **local time** is five ASCII characters, `HH:MM`, from `00:00` to `23:59`.
+- A **datetime** is valid exactly when `@atproto/syntax`'s `isDatetimeString` accepts it. That includes its use of JavaScript's `Date`: a day past the end of a month rolls over (`2024-02-30` is 1 March), leap seconds are rejected, digits beyond milliseconds are ignored, and the instant must fall in years 0000–9999.
 
 **Positions.** Siblings sort by comparing positions as byte strings, ties broken by id. Writers generate a key strictly between the neighbours using any fractional-indexing algorithm. The base-62 alphabet `0-9A-Za-z` of the widely ported `fractional-indexing` library is RECOMMENDED. Siblings without a position sort after those with one, by `createdAt` then id. Two members reordering concurrently can produce equal keys. That is harmless: ties fall back to id, and the next reorder separates them.
 
@@ -283,7 +291,7 @@ A plan is your personal layer over one object or space, wherever it lives. Other
 | `placement` | `{ area, position }` | for a shared project or space: where it sits in your sidebar, optionally under one of your personal areas |
 | `include` | `all` / `assigned` / `none` | for a shared space, area or project: which of its to-dos reach your Today, Upcoming, Anytime and Someday (§6.2) |
 
-Plans use the same register and clock rules as objects, but have no `createdAt` or `deleted`: a plan is deleted outright once its subject is gone. `subject` is fixed at creation.
+Plans use the same register and clock rules as objects, but have no `createdAt` or `deleted`. `subject` is fixed at creation.
 
 **Plan record keys** are derived from the subject so every device and app finds the same record:
 
@@ -292,6 +300,12 @@ subjectKey = space                               (plan for a space)
            | space + " " + collection + " " + id (plan for an object)
 rkey       = first 32 hex characters of sha256(utf8(subjectKey)), lowercase
 ```
+
+A plan at any other record key is ignored, so importers MUST write plans at the derived key.
+
+**Removing a plan.** To remove a plan, clear every register it holds (§5.2). A plan with every register cleared means the same as no plan. A client MUST NOT delete a plan record while its subject exists. Another of the user's devices may still hold the old plan in its high-water copy (§5.4). If the plan is set again before that device sees the record gone, the device joins the old registers back in and writes them. A cleared register can't come back that way, because its clear has the newer clock.
+
+Once the subject is deleted (§5.6), or its space is, the subject can't come back. A client MAY then delete the plan record as background work (§8.6). If a device that hasn't seen the subject's deletion writes the plan again, the next client to notice deletes it again.
 
 ### 4.10 App extensions
 
@@ -350,19 +364,28 @@ Writers use TIDs as a hybrid logical clock. A writer MUST choose a clock strictl
 nextClock(seen) = makeTid( max(nowMicros(), timestampMicros(seen) + 1), deviceClockId )
 ```
 
-This keeps causality even when device clocks are skewed: an edit made after seeing another edit always wins over it. Only truly concurrent edits are decided by wall-clock time.
+This keeps causality even when device clocks are skewed: an edit made after seeing another edit always wins over it. Only truly concurrent edits are decided by wall-clock time. If no TID is greater than `seen`, the register can't be written again. The client MUST NOT write it, and SHOULD tell the user (§11).
 
 ### 5.3 Merge
 
 ```
 merge(overlays):                 # every valid overlay for one (space, collection, id)
   if no overlay has createdAt: the object does not exist (yet); skip it
-  result.createdAt = earliest createdAt
-  result.deleted   = the deleted value with the earliest .at, if any overlay has one
+  result.createdAt = the earliest createdAt
+  result.deleted   = the earliest deleted, if any overlay has one
+  if result.deleted: return result     # a deleted object has no registers
   for each register r named in any overlay's clock or clock.ext:
-    winner = the overlay with the greatest (clock[r], authorDid)    # both compared as strings
-    result[r] = winner[r]        # absent if the winner cleared it
+    winner = the greatest entry for r, in the register order below
+    result[r] = the winner's value     # absent if the winner cleared it
 ```
+
+An **entry** is what one overlay holds for one register: a clock, and either a value or a clear. The **register order** compares entries by clock (TIDs compare as strings), then, for equal clocks, by value. A clear is lowest. Two values compare by their DRISL encodings (atproto's deterministic DAG-CBOR), bytewise. DRISL gives each value exactly one encoding, so two entries compare equal only when they are the same entry. "The greatest entry" therefore doesn't depend on who holds it, or on the order the overlays arrived in.
+
+The winner must not depend on who holds an entry, because adoption (§5.7) copies one author's entries into another's overlay. Equal clocks also happen more often than it seems. `nextClock` bumps a lagging device to `seen + 1`, so two devices that saw the same clock pick the same timestamp. A user's devices also share one DID, so a tie-break by author couldn't separate them.
+
+Datetimes have a total order too, because different strings can name the same instant (`…T11:00:00+01:00` and `…T10:00:00Z`). `createdAt` values compare by instant, in milliseconds as JavaScript's `Date` reads them (§4.2), then as strings. Deletions compare by `at` in the same way, then by the DRISL encoding of the whole `deleted` value, so two deletions at one instant with different `movedTo` still have an earliest.
+
+A deleted object is only its `createdAt` and `deleted`. Deletion is permanent (§5.6), and minimal tombstones carry no clocks. Merging registers would make a deleted object's registers depend on which copies of its tombstone survive.
 
 Registers are compared and replaced whole; nothing merges inside one. The merge is commutative, associative and idempotent, so every reader ends up with the same object whatever order it saw the writes in.
 
@@ -381,48 +404,64 @@ Bob's tick survives Alice's later save because she never touched the `status` re
 
 ### 5.4 Writing
 
-- **Changing a register.** Compute `nextClock`, set the property (or remove it, to clear) and its clock entry in your own overlay, and write the whole overlay with `putRecord` or `applyWrites`. Only the entries you changed get new clocks.
-- **Preserving unknown fields.** When rewriting your own overlay, a client MUST keep every property and clock entry it doesn't understand, including other apps' entries in `ext` and `clock.ext` (§4.10). Otherwise one app silently erases another app's newer fields.
+- **Changing a register.** Compute `nextClock`, set the property (or remove it, to clear) and its clock entry in your own overlay, and write the whole overlay with `putRecord` or `applyWrites`. Only the entries you changed get new clocks. A client MUST NOT write a value that fails validation (§5.5): other readers would drop it, and a host that validates records refuses the whole overlay.
 - **Creating.** Write an overlay with `createdAt` and the initial registers, all with fresh clocks.
 - **Batching.** Related changes SHOULD go in one `applyWrites` call (at most 200 writes, §8.6), such as completing a project and its remaining to-dos, or copying a repeating template's checklist (§7).
-- **Racing your own devices.** An overlay is replaced whole, and space writes have no compare-and-swap. `putRecord` and `applyWrites` take no `swapRecord` or `swapCommit`. The only checks are that a `#create` fails if the record exists and an `#update` fails if it doesn't. Two of your devices editing the same object at the same moment can overwrite each other. To keep this rare and recoverable:
-  1. before flushing, a client SHOULD be caught up on its own repo in that space and merge the latest copy of its own overlay into what it writes;
-  2. a client MUST keep each change in its outbox until sync shows that register at its clock or newer. If sync shows an older clock, the write was lost to a race, and the client writes it again.
-- **Deleting records.** Clients MUST NOT delete overlay records, except to replace them with tombstones (§5.6) or by an authority clearing a space.
+- **Racing your own devices.** An overlay is replaced whole, and space writes have no compare-and-swap. `putRecord` and `applyWrites` take no `swapRecord` or `swapCommit`. The only checks are that a `#create` fails if the record exists and an `#update` fails if it doesn't. So two of your devices can each write a version of the same overlay that lacks the other's change, and the later write erases the earlier one from the server. A client MUST NOT forget a change once the server has confirmed it. Device A's write is confirmed; then device B, which prepared its write before it saw A's, writes over it. Neither device still has A's change, so it is lost for good. Instead:
+  1. For each of the user's own records (overlays and plans), a client keeps a **high-water copy**: the join of every version of that record it has written or pulled. The join takes, for each register, the greater entry in the register order (§5.3); the earliest `createdAt`; and the earliest `deleted`, in which case the join is the minimal tombstone (§5.6).
+  2. A record is **dirty** while the server's copy isn't its high-water copy, and a flush writes the high-water copy (§8.5). When a pull shows a register older than the copy, because another device's racing write erased it, the record is dirty again and is written again.
+  3. Before flushing, a client SHOULD catch up on its own repo in that space, so that its writes carry what its other devices wrote.
+
+  The join is commutative, associative and idempotent, so every device's copy converges on the join of everything any device wrote. The cost is one local record per object the user has written. A client MAY drop the high-water copy of a record the server no longer has (a plan another device deleted, or a space its authority cleared), unless the copy holds changes the server never had.
+- **Preserving unknown fields.** When rewriting your own overlay, a client MUST keep every property and clock entry it doesn't understand. That includes other apps' entries in `ext` and `clock.ext` (§4.10), and an `ext`, `clock` or `clock.ext` that isn't the object the lexicon says it is. Otherwise one app silently erases another app's newer fields. The high-water copy keeps them too, but it must not stop another app from *changing* them. So when a client takes the server's copy of its own record into the high-water copy, it **rebases**: registers, `createdAt` and `deleted` join as above, and everything else comes from the server's copy. The client never writes those parts itself, so the server's copy is the newest it has seen.
+- **Deleting records.** Clients MUST NOT delete overlay records, except to replace them with tombstones (§5.6) or by an authority clearing a space. Plans are removed by clearing them (§4.9).
 
 ### 5.5 Validation
 
 Validate each overlay against its lexicon. A register that fails validation is dropped on its own, as if it had no clock entry. An overlay that fails as a whole is ignored. A client MUST NOT crash or stop syncing because another member wrote bad data.
 
+Because a dropped register changes the merge, every implementation must accept and reject exactly the same overlays and values:
+
+- **The whole overlay** fails if it isn't an object, its `$type` isn't its collection, its `clock` is missing or isn't an object, or, for a plan, its `subject` isn't a valid object reference.
+- **`createdAt` and `deleted`** that fail are dropped on their own. They aren't registers.
+- **Clock entries.** An entry in `clock` that isn't a valid TID, or that names a property that is never a register (`$type`, `createdAt`, `deleted`, `clock`, `ext`, and a plan's `subject`), is ignored. So is an entry in `clock.ext` whose key isn't a valid NSID or whose clock isn't a valid TID. A `clock.ext` that isn't an object holds no extensions. If `ext` isn't an object, every extension in `clock.ext` reads as cleared.
+- **Values.** Registers the lexicon declares are checked against it. Registers it doesn't declare, which come from a newer draft, are kept as they are, and so are extension values: only an app that knows an extension can check it (§4.10). Objects in the lexicons are open, so unknown properties inside them are allowed.
+- **Strings.** `maxLength` counts UTF-8 bytes. Readers don't check `maxGraphemes`. Grapheme segmentation changes between Unicode versions, so two readers could disagree on whether a value is valid. Some Indic conjuncts, for example, are one grapheme since Unicode 15.1 and two before, so a tag `shortcut` (at most one grapheme) could be valid for one reader and dropped by another. `maxGraphemes` is a limit for writers' editors, which SHOULD respect it.
+- **Formats.** Local dates, local times and datetimes are as in §4.2. An object reference has both `collection` and `id`, or neither.
+- **JSON.** Records are read as `@atproto/lex-json` reads them. A number is an integer if JavaScript reads it as a safe integer, so `1.0` and `1e3` are integers. A number beyond ±(2^53 − 1) can't be encoded, and a record holding one fails verification (§8.4). A well-formed `$bytes` or `$link` object is bytes or a link, as there, and a malformed one is an ordinary object.
+- **Depth.** A record nested more than 32 levels deep, counting the record itself as level 1, is invalid as a whole. atproto sets no limit, and a JavaScript reader would accept what a reader with a fixed stack can't. A reader still counts such a record's CID when it verifies the writer's commit (§8.4), so one deep record doesn't stop the rest of that writer's records from syncing.
+
 ### 5.6 Trash, delete and move
 
 - **Trash** is reversible. Set `trashed: true`; set it back to `false` to restore. Trashing a project hides everything under it (§6.3) without writing to the children.
-- **Delete** is permanent. Write `deleted: { at }`. Once any overlay has a tombstone, the object is gone. Nothing undeletes it; use the trash for undo. A client that sees a tombstone SHOULD replace its own overlay for that object with a minimal tombstone `{ deleted, clock: {} }`, as background work (§8.6). That frees space and keeps the tombstone on more than one repo. Tombstone records MUST NOT be deleted.
+- **Delete** is permanent. Write `deleted: { at }`. Once any overlay has a tombstone, the object is gone. Nothing undeletes it; use the trash for undo. A client that sees a tombstone SHOULD replace its own overlay for that object with a minimal tombstone `{ createdAt, deleted, clock: {} }`, as background work (§8.6). That frees space and keeps the tombstone on more than one repo. The minimal tombstone keeps `createdAt` if the overlay had one. Only the creator's overlay has `createdAt`, and an object without one doesn't exist (§5.3). Without it, the object would stop existing instead of being deleted, and the repair rules (§5.8) would bring a deleted project's to-dos back as loose to-dos. Tombstone records MUST NOT be deleted.
 - **Move to another space**, for example sharing an existing area. Records can't move between spaces, so the client:
   1. copies the object and all its descendants into the destination space, with every register (extensions included), keeping ids and `createdAt`, with fresh clocks;
   2. tombstones the originals with `deleted.movedTo` pointing at the copies;
-  3. rewrites the user's own plans that point at the moved objects.
+  3. rewrites the user's own plans that point at the moved objects: it writes plans for the copies, at their own derived keys, and MAY then delete the old ones, whose subjects are now deleted (§4.9).
 
   A big move can mean thousands of writes. They go through the outbox at the pace the write budget allows (§8.6), while the replica shows the result at once. Clients that come across a plan or link to a moved object SHOULD follow `movedTo`.
 
 ### 5.7 Adoption
 
-When a writer is removed from a space, readers drop their repo, and with it every register where their write was winning. To-dos they created disappear, and to-dos they ticked come back. Adoption prevents that: another member copies the departing member's values, with their original clocks, into their own overlays. Because the clocks are identical, the merged result doesn't change.
-
-Adoption only needs two repos, the departing member's and the adopter's own:
+When a writer is removed from a space, readers drop their repo, and with it every register where their write was winning. To-dos they created disappear, and to-dos they ticked come back. Adoption prevents that: another member copies the departing member's entries, with their original clocks, into their own overlays. The register order doesn't depend on who holds an entry (§5.3), so a copied entry wins exactly where the original did, and the merged result doesn't change.
 
 ```
 adopt(departed, me):
   for each record d of departed's (from the local replica):
-    mine = my overlay with the same collection and rkey, or {}
+    mine   = my overlay with the same collection and rkey, or {}
+    others = every other overlay of that object the replica holds, mine included
     for each register r in d.clock or d.clock.ext:
-      if mine.clock[r] is missing or d.clock[r] > mine.clock[r]:
+      if d's entry for r is greater than every entry for r in others (§5.3):
         mine[r] = d[r] (absent if d cleared it); mine.clock[r] = d.clock[r]
-    mine.createdAt = the earlier of the two; mine.deleted = the earlier of the two
+    if d.createdAt is earlier than every createdAt in others: mine.createdAt = d.createdAt
+    if d.deleted is earlier than every deleted in others: mine = the minimal tombstone with d.deleted (§5.6)
     if mine changed: write it
 ```
 
-Copying a value that was already losing changes nothing, because it still loses.
+Each register is decided on its own, not by comparing merged objects. An object whose creator's repo the adopter hasn't pulled yet doesn't exist for the adopter (§5.3). Its merge would look the same with or without the departed writer, but their entries matter once the object appears. An entry that later turns out to be beaten changes nothing, because it loses just as the original would have. An entry that someone else already holds survives the departure, so it isn't copied.
+
+An adopter SHOULD NOT copy an entry whose clock is more than a day ahead of its own clock. That way, removing a member who froze a register (§11) also frees it.
 
 Who adopts:
 
@@ -430,7 +469,7 @@ Who adopts:
 - **Everyone else, as a fallback.** Removals usually happen in a groups app that knows nothing about to-dos, or in an app that crashes halfway. So when a client sees a writer removed (§8.4), it SHOULD:
   1. keep that writer's records in its replica and views;
   2. wait a random delay of up to 6 hours, then sync;
-  3. copy only the registers where dropping the departed repo would still change the merged result;
+  3. adopt, as above, which copies only what another member hasn't already;
   4. then drop the records.
 
   Whichever client goes first does the work, and the rest find nothing left to copy. This is best effort: a client can only copy what its replica holds.
@@ -467,7 +506,9 @@ If the effective schedule has a `date`, the date decides the list and `start` is
 
 ### 6.2 Relevance
 
-Every object in the personal space is relevant to its owner. A to-do in a shared space is relevant to V if V is one of its assignees, or if it has no assignees and V's `include` setting for it is `all`. The `include` setting comes from V's plan for the to-do's project, else its area, else the space, and defaults to `all`. With `none`, the to-dos still appear in the project's own list, just not in V's Today, Upcoming, Anytime or Someday.
+Every object in the personal space is relevant to its owner. A to-do in a shared space is relevant to V if V is one of its assignees, or if it has no assignees and V's `include` setting for it is `all`. The `include` setting comes from V's plan for the to-do's project, else its area, else the space, and defaults to `all`. With `none`, the to-dos still appear in the project's own list, just not in V's Today, Upcoming, Anytime or Someday. A project in a shared space has no assignees. It is relevant unless V's `include` setting for it (from V's plan for the project, else its area, else the space) is `none`.
+
+Relevance applies to every list in §6.4, Logbook and Trash included. A completed shared to-do assigned to someone else is in their Logbook, not V's.
 
 ### 6.3 Active
 
@@ -486,6 +527,11 @@ A to-do or project is **active** if it exists and is not deleted, not trashed, `
 | Trash | trashed and not deleted | |
 
 A project appears in Today, Upcoming or Someday according to its own effective schedule.
+
+Some items are in fewer lists than a reader might expect:
+
+- A to-do with start `someday` and no date that sits inside an area, or inside a project, is in neither Anytime nor Someday. It shows only in its area's or project's own list. The same goes for an `anytime` to-do inside a project whose effective start is `someday`: the project is in Someday, and the to-do shows inside it.
+- Trash lists objects that are trashed themselves. The children of a trashed project are treated as trashed (§5.8) but aren't listed in Trash on their own; they show inside the project.
 
 ## 7. Repeating to-dos
 
@@ -533,7 +579,7 @@ Every request an app makes goes to one of these:
 | the user's PDS | the user's DID document | `space.createSpace` (personal space and inbox), `listSpaces`, `applyWrites`, and `listRepoOps` and `listRecords` on the user's own repos, `getDelegationToken`, service auth for the `org.atgrp` calls | OAuth |
 | each space's host | the authority's DID document (`#atproto_pds`): a group host for shared and group spaces, the user's own PDS for their inbox | `space.authorizeSpaceSync`, `listWriters` | a delegation token, then the space credential |
 | each group's host | the group's DID document (`#atproto_pds`) | `org.atgrp.requestJoin`, `cancelJoinRequest`, `leaveGroup`; with a group session, `space.createSpace`, `updateSpace`, `applyWrites` as the group, and the group-management calls of §3.3 | service auth from the user's PDS, or OAuth for a group session |
-| each writer's PDS | the writer's DID document (a group host, for records the group writes) | `space.listRepoOps`, `listRecords` | the space credential and a request signature (§8.7) |
+| each writer's PDS | the writer's DID document (a group host, for records the group writes) | `space.listRepoOps`, `getRecord`, `listRecords` | the space credential and a request signature (§8.7) |
 | identity | DNS, `plc.directory`, `did:web` hosts | resolving handles, DIDs and lexicons (§3.1, §4.10) | none |
 
 - An app MUST NOT depend on any other service: no app server, AppView, relay, Jetstream, push service or proxy. A feature that would need one is done on the device, or not at all.
@@ -545,10 +591,10 @@ Every request an app makes goes to one of these:
 
 ### 8.3 Persisted state
 
-- **spaces:** ref, type, whether the user is the authority, the last space revision seen (`spaceRev`).
-- **writers:** per space and writer, the writer's PDS, last `repoRev`, and commit `data` digest.
+- **spaces:** ref, type, whether the user is the authority, the last space revision seen (`spaceRev`), whether access was lost and when to ask again (§8.7), and whether the user's own repo is unlisted (§3.3).
+- **writers:** per space and writer, the writer's PDS; the latest `repoRev` the space host listed (`listedRev`); the `repoRev` synced, with the LtHash state of its records (§8.4); whether the writer was removed, and when to adopt (§5.7); and whether their repo is inactive.
 - **replica:** every record of every writer, keyed by (space, author, collection, rkey), with its CID.
-- **outbox:** the user's pending overlay writes, per space, each marked as an edit by the user or as background work (§8.6).
+- **own copies:** the high-water copy of each of the user's records, per space (§5.4), each marked as holding an edit by the user or only background work (§8.6); `join` records and plans the user is removing; and writes the host rejected, for the user to see (§8.5). The dirty records are the **outbox**.
 - **budget:** per host, the rate-limit headers last seen (§8.6).
 - **cache:** DID → PDS endpoint and keys, from the DID document.
 
@@ -562,62 +608,92 @@ pullSpace(s):
     pullRepo(s, me, auth = OAuth)           # one writer: you
     return
   ensureCredential(s)                       # §8.7
-  cursor = s.spaceRev
-  if cursor is more than 72h old: cursor = none    # the space host may have garbage-collected the writer index
-  for each page of listWriters(space: s, cursor):
-    for entry in page.repos:                # ordered by spaceRev
-      if entry is repoRemoved: set that author's records aside for adoption, then drop them (§5.7)
-      else if entry.repoRev > writers[s, entry.repo].repoRev: pullRepo(s, entry.repo)
-      s.spaceRev = entry.spaceRev
+  full = s.spaceRev is none, or more than 72h old  # the space host may have garbage-collected removals
+  rev = s.spaceRev; listed = {}
+  for each page of listWriters(space: s, cursor: full ? none : s.spaceRev):
+    for entry in page.repos:
+      listed += entry.repo
+      if entry is repoRemoved:
+        if entry.repo is me: s.unlisted = true          # nothing else (§3.3)
+        else: mark the writer removed (§5.7)
+      else:
+        w = writers[s, entry.repo]; w.listedRev = max(w.listedRev, entry.repoRev)
+        if entry.repo is me: s.unlisted = false
+      rev = max(rev, entry.spaceRev)
+  s.spaceRev = rev                          # only once the whole listing is read
+  if full: mark every known writer that isn't in listed as removed (§5.7)
+  for each writer w with w.listedRev > w.syncedRev, or whose repo is inactive:
+    pullRepo(s, w)                          # one writer failing doesn't stop the others
 
 pullRepo(s, did):
   host = pdsOf(did)
-  if no known repoRev: return fullResync(s, did)
-  for each page of listRepoOps(space: s, repo: did, since: repoRev) at host:
-    on InvalidCursor: return fullResync(s, did)
+  if no synced state: return snapshot(s, did)
+  records = a copy of the replica for (s, did)
+  for each page of listRepoOps(space: s, repo: did, since: syncedRev) at host:
     for op in page.ops (in order):
-      op.cid is null → delete the record from the replica
-      otherwise      → upsert op.value  (value is omitted if the record changed again later; a later op carries it)
-  store commit.rev and commit.data; SHOULD verify the digest against the replica (proposal 0016)
+      check op.prev is the CID records holds; check op.value hashes to op.cid
+      op.cid is null → delete the record from records
+      otherwise      → upsert op.value (omitted if the record changed again later; a later op carries it)
+  fetch with getRecord any value still missing, and check it hashes to its CID
+  check the LtHash of records against the last page's commit.data (proposal 0016)
+  if any check fails, or on InvalidCursor: return snapshot(s, did)
+  replace the replica for (s, did) with records; syncedRev = commit.rev
   re-merge every object whose records changed
 
-fullResync(s, did):
-  replace the replica for (s, did) with listRecords(space: s, repo: did), paging through all collections
+snapshot(s, did):
+  records = listRecords(space: s, repo: did), paging through all collections, and the latest commit
+  check each value hashes to its CID, and the LtHash of records against commit.data
+  if a check fails: keep what is held, and report the failure    # retried on the next poll
+  replace the replica for (s, did) with records; syncedRev = commit.rev
 ```
 
-The user's own repo in a shared space comes back through `listWriters` like everyone else's. That is how a client sees its other devices' writes and confirms its own (§5.4).
+The user's own repo in a shared space comes back through `listWriters` like everyone else's. That is how a client sees its other devices' writes and confirms its own (§5.4). Each pull of the user's own repo rebases the high-water copies onto what it brings back (§5.4).
+
+- **Retrying.** Each writer has two revisions: the latest the space host has listed for it (`listedRev`), and the one the client has synced. A writer is pulled while the listed one is ahead, so a pull that fails (the writer's PDS is down, a credential expired) is tried again on the next poll. `spaceRev` has already moved past the writer's entry, and the host won't list them again until they write again.
+- **Removals the host has forgotten.** A host MAY forget `repoRemoved` entries after 72 hours. A client that was away longer lists the writer set in full, and a removed writer is simply missing from it. So after a full listing, every writer the client knew of that wasn't listed has been removed. `spaceRev` moves only once the whole listing has been read. A listing cut short is read again from the same cursor, so an interrupted full listing still finds its removals.
+- **Verification.** Commit MACs authenticate the commit (§8.7), and the LtHash ties the records to it. A client SHOULD check records against the commit on both paths, incremental and snapshot. A snapshot is the one path that replaces everything, so skipping the check there would undo it everywhere else. A record that is invalid as a whole (§5.5) still counts towards the LtHash by its CID.
+- **Unavailable repos.** `RepoNotFound` means the repo is empty: its records are dropped, but `listedRev` stays, so it is asked for again while the host lists it. `RepoDeactivated`, `RepoTakendown` and `RepoSuspended` mean the account exists but isn't being served for now. The client keeps the records it holds, marks the repo inactive, and tries again on the next poll. Reading such a repo as empty would erase the member's records without adoption, and they wouldn't come back when the account is reactivated until the member wrote again. For the user's own repo, it would also lose unflushed edits.
+- **Bounds.** A listing or pull SHOULD take at most a fixed number of pages (1,000, say). A host that keeps paging, or sends an empty page with a cursor, is treated as failing.
 
 ### 8.5 Push
 
 ```
 edit(object, register, value):
-  apply to own overlay in the replica (optimistic), re-merge, update views
-  enqueue (space, collection, rkey) in the outbox as an edit
+  join the change into the high-water copy of own overlay (optimistic), re-merge, update views
+  the record is now dirty, and marked as an edit (§8.6)
 
 flush(space):                     # a few seconds after the last edit, or when the app goes to the background (§8.6)
-  catch up on own repo in that space (cheap: one listRepoOps)
-  writes = queued overlays, merged with the latest copy of each from own repo (§5.4)
-  for each batch of at most 200 writes, edits before background work:
+  catch up on own repo in that space (cheap: one listRepoOps), rebasing the high-water copies (§5.4)
+  writes = the high-water copy of every dirty record, edits before background work
+  cut writes into batches of at most 200 writes that fit the host's request limit (§8.6)
+  for each batch:
+    if it holds background work: check the budget first (§8.6)
     applyWrites(space, repo: me, batch) on own PDS with OAuth
-      #create for overlays never written before, #update otherwise
-      RecordAlreadyExists / RecordNotFound → refresh own repo and retry
-      429 → stop, and flush again after Retry-After (§8.6)
-      network or 5xx → retry with backoff
-      validation error → drop the write and tell the user
-  keep entries until pull sees them confirmed (§5.4)
+      #create for records the server doesn't have, #update otherwise, #delete for plans and joins being removed
+      RecordAlreadyExists / RecordNotFound → catch up on own repo and start again (a few times at most)
+      429 → stop; nothing is written before Retry-After (§8.6)
+      a write rejected (below) → set it aside, and send the rest
+      anything else (network, 5xx, 401, a 400 that names no write) → stop; everything stays dirty,
+        and the next flush tries again, with backoff
+  catch up on own repo again, which confirms the writes; records stay dirty until it does (§5.4)
 ```
+
+**Rejected writes.** Only an error about one record rejects a write: `InvalidRecord`, an `InvalidRequest` whose message names the write by its index (`writes/3/value`), or a request too large for the host. A 400 that names no write isn't about any one record, and treating it as a rejection would throw away every pending edit. When the host doesn't say which write it refused, the client halves the batch and sends each half, until the error names a write or the batch is one write. A batch of more than one write is never rejected whole. For a rejected write, the client keeps what it would have written so the user can see it, and sets the high-water copy back to the server's copy so the rest can sync.
+
+A host that validates records refuses a whole overlay for one invalid register, where readers drop only that register (§5.5). That is why a client MUST NOT write invalid values (§5.4).
 
 ### 8.6 Write budget
 
-PDSes limit how much each account writes, and with no server to absorb a burst, the engine has to stay within that limit. On the reference PDS, space writes have a budget of their own, separate from public repo writes and shared by all of an account's spaces and apps: 5,000 points an hour and 35,000 a day. A create costs 3 points, an update 2 and a delete 1, so an hour allows about 1,600 new records or 2,500 changed ones. Hosts report what is left in `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy` headers, and answer 429 with `Retry-After` once it is spent. Each `applyWrites` call takes at most 200 writes, and a record is at most 1 MiB. *(Unverified: the limits on PDSes other than the reference implementation.)*
+PDSes limit how much each account writes, and with no server to absorb a burst, the engine has to stay within that limit. On the reference PDS, space writes have a budget of their own, separate from public repo writes and shared by all of an account's spaces and apps: 5,000 points an hour and 35,000 a day. A create costs 3 points, an update 2 and a delete 1, so an hour allows about 1,600 new records or 2,500 changed ones. Hosts report what is left in `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy` headers, and answer 429 with `Retry-After` once it is spent. Each `applyWrites` call takes at most 200 writes, and a record is at most 1 MiB of DRISL. The reference PDS also refuses request bodies over 1,000,000 bytes of JSON, and that is usually the limit that binds. *(Unverified: the limits on PDSes other than the reference implementation.)*
 
 A client:
 
 1. **Coalesces.** The outbox holds one entry per object, so a flush writes each overlay once, however many edits it carries. A client SHOULD flush a few seconds after the last edit, not on every keystroke, and at once when the app goes to the background or quits.
-2. **Batches.** One `applyWrites` per space per flush, in batches of at most 200.
-3. **Puts edits first.** Writes the app makes on its own are background work: materializing repeats (§7), copying tombstones (§5.6), adoption (§5.7), imports and moves. A client SHOULD hold background work back when `RateLimit-Remaining` runs low, so that the user's own edits keep going through.
-4. **Paces bulk work.** Imports and moves MUST go through the outbox, paced against the budget and resumable after a restart. The replica shows the result at once; only the upload takes time. Importing 2,000 to-dos with 3,000 checklist items costs 15,000 points, about three hours of budget.
-5. **Backs off.** On a 429, it waits for `Retry-After` and keeps everything in the outbox. Every app the user runs draws on the same budget, so a client MUST NOT retry sooner than the host asks.
+2. **Batches.** A flush sends its writes in as few `applyWrites` calls as it can, each with at most 200 writes and a JSON body within the host's limit. An edit that would make a record too large to write, over 1 MiB or too big for a request on its own, is refused when the user makes it.
+3. **Puts edits first.** Writes the app makes on its own are background work: materializing repeats (§7), copying tombstones (§5.6), adoption (§5.7), deleting plans (§4.9), imports and moves. Before each `applyWrites` call that carries background work, a client checks the budget: what the host last reported as remaining (or the full limit, once `RateLimit-Reset` has passed), less what this call costs, must leave a reserve for the user's edits (1,000 points, say). Checking once per flush isn't enough, because one flush could spend everything. While the host hasn't reported a budget, background work goes one write per call, so that the response reports it.
+4. **Counts what it spends.** Until the host reports again, a client subtracts each call's cost from the last report, including calls the host refused: it charges before it validates.
+5. **Paces bulk work.** Imports and moves MUST go through the outbox, paced against the budget and resumable after a restart. The replica shows the result at once; only the upload takes time. Importing 2,000 to-dos with 3,000 checklist items costs 15,000 points, about three hours of budget.
+6. **Backs off.** On a 429, it waits for `Retry-After` and keeps everything in the outbox. Every app the user runs draws on the same budget, so a client MUST NOT retry sooner than the host asks.
 
 ### 8.7 Credentials
 
@@ -638,7 +714,7 @@ The space host is the authority DID's `#atproto_pds`, which for a shared space i
 
 Clients don't pass `authorizeSpaceSync`'s `notify` endpoint, because receiving it needs a server (§8.8), or a `clientAttestation`, because making one needs a confidential OAuth client with a server-held key.
 
-`AccountNotAuthorized` or `SpaceDeleted` means the user lost access. The client stops syncing the space, keeps the local copy read-only, and tells the user.
+`AccountNotAuthorized` or `SpaceDeleted` from the space host means the user lost access. Only the space host can say so: its `authorizeSpaceSync` and `listWriters`, or, for the personal space, the user's own PDS, which hosts it. The same errors from a writer's PDS mean that writer's pull failed (§8.4), and nothing more. Otherwise one member's misconfigured or hostile PDS could take the space away from everyone who syncs it. When access is lost, the client stops syncing the space, keeps the local copy read-only, and tells the user. It asks the space host again now and then (every hour, say), because a member who is re-added gets access back. If the host answers, the space is restored.
 
 ### 8.8 When to sync
 
@@ -660,17 +736,18 @@ Nothing pushes to an app, so every app polls:
 
 A conforming writer MUST:
 
-1. write a clock entry for every register it writes, using the rule in §5.2;
-2. preserve unknown properties and clock entries when rewriting its own overlays (§5.4);
-3. never delete overlay records except to tombstone them (§5.6);
-4. use deterministic ids for plans (§4.9) and repeat instances (§7);
-5. not set `plan.schedule` for personal-space objects (§4.9);
-6. create shared spaces only under groups, with `org.atgrp.policy`, and never use a policy that needs a server outside atproto (§3.1, §3.2);
-7. adopt before removing someone from a group or taking `write` away from one of their roles (§5.7);
-8. name its own extensions with NSIDs it controls, and write another app's extension only as that extension's lexicon describes (§4.10);
-9. stay within the write budget, putting the user's edits first and never retrying sooner than the host asks (§8.6).
+1. write a clock entry for every register it writes, using the rule in §5.2, and never write a value that fails validation (§5.4, §5.5);
+2. preserve unknown properties and clock entries when rewriting its own overlays, taking them from the server's copy when it rebases (§5.4);
+3. keep a high-water copy of each of its own records, and write it again whenever a pull shows the server's copy behind it (§5.4);
+4. never delete overlay records except to tombstone them, keeping `createdAt` in minimal tombstones (§5.6), and never delete a plan whose subject still exists (§4.9);
+5. use deterministic ids for plans (§4.9) and repeat instances (§7);
+6. not set `plan.schedule` for personal-space objects (§4.9);
+7. create shared spaces only under groups, with `org.atgrp.policy`, and never use a policy that needs a server outside atproto (§3.1, §3.2);
+8. adopt before removing someone from a group or taking `write` away from one of their roles (§5.7);
+9. name its own extensions with NSIDs it controls, and write another app's extension only as that extension's lexicon describes (§4.10);
+10. stay within the write budget, putting the user's edits first and never retrying sooner than the host asks (§8.6).
 
-A conforming reader MUST talk only to atproto hosts (§8.2), tolerate invalid data from other members (§5.5), apply the repair rules (§5.8) and view rules (§6), and validate any extension before using it (§4.10).
+A conforming reader MUST talk only to atproto hosts (§8.2), merge with the register and datetime orders of §5.3, accept and reject exactly the values §4.2 and §5.5 describe, tolerate invalid data from other members (§5.5), apply the repair rules (§5.8) and view rules (§6), and validate any extension before using it (§4.10).
 
 ## 10. Versioning
 
@@ -683,7 +760,8 @@ A conforming reader MUST talk only to atproto hosts (§8.2), tolerate invalid da
 ## 11. Security and privacy
 
 - **Not encrypted.** Spaces control access; they don't hide data from the infrastructure. Each member's PDS operator and the group host's operator can read records. Don't put secrets in notes.
-- **Every writer is equal.** Membership decides who may read or write a space. Among writers, though, anyone can change any register of any object, and the merge gives them the same power as the creator (§12).
+- **Every writer is equal.** Membership decides who may read or write a space. Among writers, though, anyone can change any register of any object, and the merge gives them the same power as the creator (§12). Anyone can also delete any object for good (§5.6).
+- **Writers choose their clocks.** A member can freeze a register by writing a clock at or next to the top of the TID range, which no `nextClock` can exceed (§5.2). No rule for readers can stop this. A bound relative to the reader's own clock would make the merge depend on who reads it and when. Such a member can already do more harm by deleting objects, so the defence is the same: remove them from the group. Readers then drop their repo, and adopters don't copy far-future clocks (§5.7), so the register is free again. A wrong device clock does no lasting harm: edits made after seeing its clocks are bumped past them (§5.2).
 - **Plans stay private.** They live in your personal space, so your schedule, reminders, Today order and personal tags are never visible to other members.
 - **Extensions are as visible as their record.** An app's extension on a shared object can be read by every member and every app they use. Per-person data goes on plans, and secrets go nowhere (§4.10).
 - **URIs are visible.** A space URI exposes the group's DID and the skey. Use TIDs, not descriptive names, as skeys. Knowing a space URI, or the group's handle, grants nothing without membership.
@@ -707,6 +785,26 @@ Each has a working answer in the draft. All are open to change.
 11. **Shared Today ordering.** Today order is personal. Should a shared project's own order be the default when you have no `todayPosition`? *Draft: date, then position.*
 12. **Where extensions live.** The draft gives each record an `ext` property, declared in attodo's own lexicons, so apps never add undeclared fields to attodo's records. The alternative is a generic `at.todos.extension` collection in both space types, with one record per object and app. That would keep app data out of core records, but it adds a record type to sync and merge, and it loses the register machinery (adoption, moves, preservation) that `ext` entries get for free. *Draft: `ext` (§4.10).*
 13. **Joining new lists automatically.** When a group gets a new list you can read, should apps join it straight away or ask first? *Draft: show it as available and ask (§3.3).*
+
+## Changes from draft 0
+
+Draft 1 comes from building and checking a reference sync engine against draft 0. [`rust/VERIFICATION.md`](rust/VERIFICATION.md) has the evidence for each change: proofs, model-checking counterexamples and tests.
+
+The first five change which value wins or which values are valid. An app on draft 0 and one on draft 1 can show different values for good, so implementations of draft 0 need updating.
+
+1. **Clock ties are broken by value, not by author** (§5.3). Draft 0's `(clock, authorDid)` made the winner depend on who held an entry, so adoption could change it. It also couldn't separate one user's devices, which share a DID.
+2. **Minimal tombstones keep `createdAt`** (§5.6). Without it, a creator's compacted tombstone made the object stop existing instead of being deleted.
+3. **`createdAt` and `deleted` have total orders, and a deleted object has no registers** (§5.3).
+4. **Validation is pinned down** (§4.2, §5.5): which dates and datetimes exist, how JSON numbers, `$bytes` and `$link` are read, a nesting limit of 32, and readers no longer check `maxGraphemes`.
+5. **Plans are cleared, not deleted, while their subject exists, and plans at other record keys are ignored** (§4.9). Deleting a plan and setting it again brought the old registers back from other devices.
+6. **High-water copies replace "forget a change once it is confirmed"** (§5.4). Draft 0's outbox lost an edit when two of a user's devices raced. Unknown fields are rebased from the server's copy, so other apps can change them.
+7. **Adoption is decided per register** (§5.7). Comparing merged objects missed objects the adopter couldn't see yet. Adopters also skip far-future clocks.
+8. **Pulling** (§8.4): writers are pulled while their listed revision is ahead of the synced one; full listings find forgotten removals; snapshots are verified; deactivated, taken-down and suspended repos keep their records; listings and pulls are bounded.
+9. **Only errors about one record reject a write** (§8.5).
+10. **The write budget** (§8.6): batches fit the request body limit; the reserve for edits is checked before every call; refused calls count.
+11. **Only the space host can take a space away, and being removed only unlists the user** (§3.3, §8.7).
+12. **Views** (§6.2, §6.4): relevance applies to Logbook and Trash; shared projects are relevant unless `include` is `none`; someday to-dos inside areas and projects, and the children of trashed projects, show only inside their parent.
+13. **Clocks** (§5.2, §11): a register whose clock can't be exceeded is reported, not written, and removing the member who froze it frees it.
 
 ## References
 

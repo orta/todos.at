@@ -12,6 +12,11 @@ The data model follows Things 3: areas, projects, headings, to-dos, checklists a
 | --- | --- |
 | [SPEC.md](SPEC.md) | The spec: spaces and sharing, data model, merge rules, views, repeats, sync engine |
 | [lexicons/at/todos/](lexicons/at/todos/) | The lexicons: four space types and the records they hold ([listed below](#lexicons)) |
+| [rust/](rust/) | The sync engine, with its proofs, model checking and tests ([VERIFICATION.md](rust/VERIFICATION.md)). On crates.io as [`attodo-sync`](rust/attodo-sync). |
+| [rust/attodo-wasm/npm/](rust/attodo-wasm/npm/) | The same engine for JavaScript, compiled to WebAssembly. On npm as [`attodo-sync`](rust/attodo-wasm/npm). |
+| [node/](node/) | `attodo`, to-dos in the terminal, on the engine. On npm as [`@orta/attodo`](node). |
+
+There is one sync engine. Apps in Rust use the crate, and apps in JavaScript use the npm package, which is the same code. [RELEASING.md](RELEASING.md) covers publishing both.
 
 ## How it works, briefly
 

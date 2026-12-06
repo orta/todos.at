@@ -1,0 +1,55 @@
+{
+  "name": "@orta/attodo",
+  "version": "0.1.1",
+  "description": "To-dos in the terminal, synced through atproto permissioned spaces with the attodo sync engine",
+  "keywords": [
+    "atproto",
+    "todo",
+    "tui",
+    "cli"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orta/todos.at.git",
+    "directory": "node"
+  },
+  "bin": "dist/cli.js",
+  "files": [
+    "LICENSE",
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/cli.ts",
+    "prepack": "yarn build"
+  },
+  "dependencies": {
+    "@atproto/lex": "^0.8.1",
+    "@atproto/lex-client": "^0.7.2",
+    "@atproto/lex-data": "^0.1.11",
+    "@atproto/lex-json": "^0.1.11",
+    "@atproto/lex-space": "^0.1.0",
+    "@atproto/oauth-client-node": "^0.5.24",
+    "@atproto/syntax": "^0.8.0",
+    "attodo-sync": "0.1.1",
+    "ink": "^8.0.0",
+    "ink-text-input": "^6.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

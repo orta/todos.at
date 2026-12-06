@@ -1,0 +1,65 @@
+# Publishes a release when a version tag (v1.2.3) reaches the GitHub mirror:
+# the crate to crates.io, then the engine and the CLI to npm, all at the
+# tag's version. Each step is skipped if that version is already out, so a
+# failed release can be run again.
+#
+# Both registries use trusted publishing (OIDC): no tokens are stored.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches every version
+        run: node scripts/versions.mjs --check "$GITHUB_REF_NAME"
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn build
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: crates-io
+      - name: Publish attodo-sync to crates.io
+        working-directory: rust
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io.outputs.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if cargo search attodo-sync --limit 1 | grep -q "^attodo-sync = \"$version\""; then
+            echo "attodo-sync $version is already on crates.io"
+          else
+            cargo publish -p attodo-sync
+          fi
+
+      - name: Publish attodo-sync and @orta/attodo to npm
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          # The engine first: the CLI depends on it.
+          for pkg in attodo-sync @orta/attodo; do
+            yarn workspace "$pkg" npm publish --access public --provenance --tag "$tag" --tolerate-republish
+          done

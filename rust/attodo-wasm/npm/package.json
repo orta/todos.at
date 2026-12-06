@@ -1,0 +1,58 @@
+{
+  "name": "attodo-sync",
+  "version": "0.1.1",
+  "description": "The attodo sync engine for JavaScript: to-dos on atproto permissioned spaces, compiled from Rust to WebAssembly",
+  "keywords": [
+    "atproto",
+    "sync",
+    "todo",
+    "crdt",
+    "wasm"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orta/todos.at.git",
+    "directory": "rust/attodo-wasm/npm"
+  },
+  "exports": {
+    ".": {
+      "node": {
+        "types": "./node/attodo_sync.d.ts",
+        "default": "./node/attodo_sync.js"
+      },
+      "default": {
+        "types": "./web/index.d.ts",
+        "default": "./web/index.js"
+      }
+    },
+    "./web": {
+      "types": "./web/attodo_sync.d.ts",
+      "default": "./web/attodo_sync.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./node/attodo_sync.js",
+  "types": "./node/attodo_sync.d.ts",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "node/attodo_sync.d.ts",
+    "node/attodo_sync.js",
+    "node/attodo_sync_bg.wasm",
+    "node/package.json",
+    "web/attodo_sync.d.ts",
+    "web/attodo_sync.js",
+    "web/attodo_sync_bg.wasm",
+    "web/index.d.ts",
+    "web/index.js",
+    "web/package.json"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node -e \"require('fs').accessSync('node/attodo_sync_bg.wasm'); require('fs').accessSync('web/attodo_sync_bg.wasm')\""
+  }
+}

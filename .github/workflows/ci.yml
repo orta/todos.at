@@ -1,0 +1,55 @@
+# The engine's tests and lints, the WebAssembly build, and the CLI's tests
+# through it. Runs on the GitHub mirror of tangled.org/orta.io/todos.at.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain pinned in rust/rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy -p attodo-wasm --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --workspace
+      - name: The crate packages and builds on its own
+        run: cargo publish -p attodo-sync --dry-run
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: node scripts/versions.mjs
+      - run: yarn build
+      - run: yarn typecheck
+      - run: yarn test
+      - run: yarn workspace attodo-sync pack --dry-run
+      - run: yarn workspace @orta/attodo pack --dry-run

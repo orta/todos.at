@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "me": "did:plc:demo",
+  "clockId": 713,
+  "seed": "17784458336690863912",
+  "budget": {
+    "blockedUntilMs": 0
+  },
+  "spaces": [
+    {
+      "space": "at:space/did:plc:demo/at.todos.personalSpace/self",
+      "kind": "personal",
+      "access": "readWrite",
+      "unlisted": false,
+      "writers": {
+        "did:plc:demo": {
+          "status": "active",
+          "records": {
+            "at.todos.item/3m7ccf2iyrsqd": {
+              "cid": "bafyreigqb3nb5uo56v5mwotqywocebtsc4milwrpjnvtgzv25ugsn23bpa",
+              "value": {
+                "$type": "at.todos.item",
+                "createdAt": "2025-12-06T05:46:40.012Z",
+                "title": "Synced",
+                "schedule": {
+                  "start": "anytime",
+                  "date": "2025-12-06"
+                },
+                "clock": {
+                  "title": "3m7ccf2izr2qd",
+                  "schedule": "3m7ccf2izr2qd"
+                }
+              }
+            }
+          },
+          "head": {
+            "rev": "3222222222522",
+            "state": "ObXybxStq7M/z8vbD84HqRzgPxXUC74YR06OqWFuJWAp9YnfszfmC/Z75K32UWfKwk0kZFJWh3xGJO+24y+r0hXw1Z6FsooTs93GmVP8s+M3RNrQjE24J8/pg38GNhypB6FFFZeDsVr5U/4uhFMiYOTxRlCkcPbSvkUyifC4v3s5rpolSfHRQYECVbUMKFSf5p0Bt4nXR3ijDWS/D+JyfUHCYytNX4pCNLMdasKYTm7yzf6s8UL893XXlHPXmgYbbzn3OAPwUXy0/T7AhFRQz4ewA7ni7umx4SXQdkUvJsMPoARnzWEXu3D8ptqb/nsiZVBQEbC3xDj9nOr8OQwTg/O1OXldhEgney/mwIX/q5JjpmDyXXWKcv1zIM8an984h1vofUN/7tpRh6yEBITajdBhqAQvWXPWrh9feCbYnZ2ecPmGZBCF+nbPMHdjBPKAfjY3145b2G9PJQwd9giwW51TVPUJiOvODZ/HXPuooLOqIM8NEzWc0GbtPInB8rY6TmWMryyRdHZZTVLKEe3ZFNQqOt8cxRZnUbIPavegH0f2IyoIlCCHtY03BF+5rm1XGGdLFwNxx688UR/UJA3v54X5v/ObWezKMGA4KNA/12YcOpRSmr7/Uj4Snl5f+kL/wmR4i2MAAx9KtDkFzn0KR1NBTHopeqyE5NPr0mZFZwZs4ZPJbNImtUytAhUS6pbNZER9EYT3D83bv8dKeqguErLwcJxYkoaTGjr7Yt5+09k0QXECnet2Qu983FskgZQNlePkegdadeF6nT0fxXAczfszlarZdqBV/oPJsfvGZINGnNd0Pnya3ZFnoreFtrvQ5jBmY9Z5eFEg/hmRBvSdF7IbD6Goof1u5FUZ3uN0F8b97XYOY0Gleia7RH1+iQakGaxp1AVxym5mj58MteqgtsqgrtHfQuxDL87sd9qjQ+tpHhPZ/rJhldpjuIcSZKM6tPU4QnrtgpS0shuTGJeMpzCegednV0V3Vls4IDagstPk3kk/0FUDqY85s+1A+U6yoN8kfyfVt7h+qRei60dPBM7aX20MMmunicgLnNq31Nc+9nNaE6mg3X90G/pq922QTRnlDcr0ZF75KE8o9qeBxz2Nr1EHHooEdq6cpdPzA0s6LfD1Cq00d4fb6tH3cmoJSt0SUIVizrbnjj7SMtE1AVKdzdQoYvy3ZzOTyi+fdkAn2pfPQYuAMG/jBwlWBJIdaQLyKsr10UavZEpCHYK+KvvggXz3l9+CwGt0xJw96aCO1MiO/UlB1I2RLvkukBsHVmabgnwYTcPv2dzeX9t0bi/SAdQg65YbZs8r9ewYjlJ/rF4uHUUBtcleLLuqZu3mmTk+IpnPjnYvJGAXU/ACbwO83I79V1zkDAyYmu+xgRclwqfiBbGDY0qVYPEm4TF28efc+o3M2CcK2LLihsYEnj9/6HqGUgUPbsqh/WMqo4C0zEAr4sPYnkAwcUnFaxwlUA7vy3kMUUNicHAh5J2MEOl0/KaLaIOO7xbFHIg6mcTji1MXH7Jp1QYM6O9QWrbvTrcK9wNKOdq+wfSX0hILnluH5ruT55sL0mV7c8dWJWNvMFqmAvQ1xkXLn1deORSBVwqpCHh3JsjjabVGlAcoxrJeKy16HszAh/QyGSSI8+CbPq2QiNqBqOAMqExvqzn/BPPGUCjUwW6SWgLkW1S/ZDJZ2HfN5+1FZT+hYadjumaZ1DLll4jSmmX2fPVKtwXMSryNPvKiNjuhZgbbPL2TyD92vQ+abv85x3pftSORKas4Oa7otx+PTme/U1K4uI7Us4Io1V610oaqCgtAgPLNBQyyB8l14i9opSFXx0uh5oj7HN1cPvV4nfFOOzxgeechGwp6ewZHpGPWGDxqRWgNhz8ghyHxbreFY5W8Lvmsvl5shP9xU2PezuHgJwEhwZEvQPUyFXI+/pET0YB8Bp8OjknjCPjaX3mC5hWKJTgfvSiJlYzfO5HB+XazSyS9JVqYZzR0GKHnMr+DMP40wOqFESeOQX4I1zFEgj/ftr/eo6Q+Fs+2oA8lj5SxmBWKfVKGUBzcSJYDJV1dIufWoy550gD+/aX1idlBOCcO5YatqVRvVRuLOsH/Xv0UfnhaZK4pELECKI6TkmBW9mgERvO0Z1ZBYqz2pqm1H6YOC71Eiz5F+puSVXk6oHr5qf9zAnEGkZO4z9MzIewKk9OpZxLMSJG+jaxayrzg4xNUfSESCu/cFzyFji2xzSLr4ZHAh+f2uL6ohY1lei8RV08OeXhzTyySz6J70gJnCL4IeaTkOMICcYOW9iQiJvt1S6VryzafQPuD5f0xIkpNyTt3gE2qysuDVm0OqGdXhyJlRvPBCaWPmMDaPwMYIlo1SUevbqwKtJ/WQKSFUqueOEAKQz+IObswQGTcW6txd3IXZEcFQVil7LlVa3EPOGfdMIDudnCTezkbEcGitW0ku2RjqQXhLVu7DU2jnz2eYbkbyqKYyT4geWKV34l5TLqig+k3Got8JzjuKfVSE9KImcewizp6EU8/MKvH99HSVVP4QGIbwcn0/havWv+mJC7hFqGuTadbCHeQqT5Mpi9zGOkrYCzsfepxrILIbyHi1BcycMq1GSxJ1KEzZsfwzYK60Gsb8cJE6Q1NI1Flk0bJM6e6AFqvNLAGPdejTO8eoLJH80uQZWMvSGkX+8gNJJMX1IJDkqAHjG62heqjPWbRgKXFIcrxACetXIm0cur7ifycofdKzIA="
+          }
+        }
+      },
+      "own": {
+        "at.todos.item/3m7ccf2iyrsqd": {
+          "state": {
+            "record": {
+              "$type": "at.todos.item",
+              "createdAt": "2025-12-06T05:46:40.012Z",
+              "title": "Synced",
+              "schedule": {
+                "start": "anytime",
+                "date": "2025-12-06"
+              },
+              "clock": {
+                "title": "3m7ccf2izr2qd",
+                "schedule": "3m7ccf2izr2qd"
+              }
+            }
+          },
+          "userEdit": false
+        },
+        "at.todos.item/3m7ccf2j4osqd": {
+          "state": {
+            "record": {
+              "$type": "at.todos.item",
+              "createdAt": "2025-12-06T05:46:40.016Z",
+              "title": "Pending",
+              "schedule": {
+                "start": "someday"
+              },
+              "status": {
+                "state": "completed",
+                "at": "2025-12-06T05:46:40.018Z",
+                "by": "did:plc:demo"
+              },
+              "clock": {
+                "title": "3m7ccf2j5o2qd",
+                "schedule": "3m7ccf2j5o2qd",
+                "status": "3m7ccf2j7mkqd"
+              }
+            }
+          },
+          "userEdit": true
+        },
+        "at.todos.plan/18ce36cbafced4642a7523155f569ee2": {
+          "state": {
+            "record": {
+              "subject": {
+                "space": "at:space/did:plc:group/at.todos.sharedSpace/groceries",
+                "collection": "at.todos.item",
+                "id": "3m7ccf2iswcjc"
+              },
+              "$type": "at.todos.plan",
+              "schedule": {
+                "start": "anytime",
+                "date": "2025-12-06"
+              },
+              "clock": {
+                "schedule": "3m7ccf2j6ncqd"
+              }
+            }
+          },
+          "userEdit": true
+        }
+      },
+      "rejected": {}
+    },
+    {
+      "space": "at:space/did:plc:group/at.todos.sharedSpace/groceries",
+      "kind": "shared",
+      "access": "readWrite",
+      "unlisted": false,
+      "writers": {
+        "did:plc:friend": {
+          "status": "active",
+          "records": {
+            "at.todos.item/3m7ccf2iqxsjc": {
+              "cid": "bafyreifvjvongnpv2gctnxjupd72o7iojywjruhhvpt4edsfu2h6x3gape",
+              "value": {
+                "$type": "at.todos.item",
+                "createdAt": "2025-12-06T05:46:40.004Z",
+                "title": "Oat milk",
+                "schedule": {
+                  "start": "anytime"
+                },
+                "clock": {
+                  "title": "3m7ccf2irx2jc",
+                  "schedule": "3m7ccf2irx2jc"
+                }
+              }
+            },
+            "at.todos.item/3m7ccf2iswcjc": {
+              "cid": "bafyreid5dmt3nth3qfjg6wbfbozrxdqw4h5qokcsikrjmqqzmoqurytpzi",
+              "value": {
+                "$type": "at.todos.item",
+                "createdAt": "2025-12-06T05:46:40.006Z",
+                "title": "Bread",
+                "schedule": {
+                  "start": "anytime"
+                },
+                "clock": {
+                  "title": "3m7ccf2itvkjc",
+                  "schedule": "3m7ccf2itvkjc"
+                }
+              }
+            }
+          },
+          "listedRev": "3222222222322",
+          "head": {
+            "rev": "3222222222322",
+            "state": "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"
+          }
+        },
+        "did:plc:demo": {
+          "status": "active",
+          "records": {}
+        }
+      },
+      "own": {},
+      "rejected": {},
+      "spaceRev": "3222222222422"
+    }
+  ]
+}
