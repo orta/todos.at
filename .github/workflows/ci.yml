@@ -51,5 +51,11 @@ jobs:
       - run: yarn build
       - run: yarn typecheck
       - run: yarn test
-      - run: yarn workspace attodo-sync pack --dry-run
-      - run: yarn workspace @orta/attodo pack --dry-run
+      # npm publishes both packages, and quietly "corrects" a package.json it
+      # dislikes: given Yarn's string form of @orta/attodo's bin, it drops the
+      # attodo command. Fail here instead.
+      - name: npm would publish both packages as they are
+        run: |
+          out=$(npm publish --dry-run -w attodo-sync -w @orta/attodo 2>&1)
+          echo "$out"
+          ! grep -q "errors corrected" <<<"$out"

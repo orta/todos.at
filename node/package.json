@@ -15,7 +15,9 @@
     "url": "git+https://github.com/orta/todos.at.git",
     "directory": "node"
   },
-  "bin": "dist/cli.js",
+  "bin": {
+    "attodo": "dist/cli.js"
+  },
   "files": [
     "LICENSE",
     "dist",
