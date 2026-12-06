@@ -33,5 +33,9 @@ steps:
 
       git clone --mirror https://tangled.org/orta.io/todos.at "$work/repo.git"
       # Only branches and tags: GitHub refuses pushes to some other refs.
+      # Tags go in a push of their own, after the branches: v0.1.1, pushed
+      # alongside a new branch, never started GitHub Actions' release run.
       git -C "$work/repo.git" push --prune git@github.com:orta/todos.at.git \
-        '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+        '+refs/heads/*:refs/heads/*'
+      git -C "$work/repo.git" push --prune git@github.com:orta/todos.at.git \
+        '+refs/tags/*:refs/tags/*'
