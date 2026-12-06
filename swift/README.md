@@ -22,7 +22,7 @@ From a checkout of todos.at, build the XCFramework in `swift/` (needs Rust and X
 ./build-xcframework.sh
 ```
 
-That quickly makes `Attodo.xcframework`, with a slice for each platform whose Rust targets are installed. `./build-xcframework.sh --release` builds what a release ships: every slice, optimised at link time and without debug info, at about a sixth of the size. For iOS, install the targets first (from `rust/`, so the pinned toolchain gets them):
+That quickly makes `Attodo.xcframework`, with a slice for each platform whose Rust targets are installed. `./build-xcframework.sh --release` builds what a release ships, and what CI tests: every slice, optimised at link time, without debug info, and exporting only the C API, so it can share an app with other Rust libraries. Each slice is then about a tenth of the size. `./check-xcframework.sh` checks a `--release` build as an app will meet it. For iOS, install the targets first (from `rust/`, so the pinned toolchain gets them):
 
 ```sh
 (cd ../rust && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios)

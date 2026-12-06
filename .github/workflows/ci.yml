@@ -37,17 +37,23 @@ jobs:
       - name: The crate packages and builds on its own
         run: cargo publish -p attodo-sync --dry-run
 
-  # The Swift package, over the C library built as an XCFramework (macOS only).
+  # The Swift package, over the C library built as an XCFramework: the build a
+  # release ships, with every Apple target, so that one that doesn't build
+  # for iOS stops here rather than partway through a release.
   swift:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
-        working-directory: rust
+      - working-directory: rust
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - run: swift/build-xcframework.sh
+      - run: swift/build-xcframework.sh --release
+      - name: The XCFramework exports only the C API, and links alone and next to another Rust library
+        run: swift/check-xcframework.sh
       - run: swift test
         working-directory: swift
 

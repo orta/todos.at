@@ -12,7 +12,7 @@ Five packages are released together, at one version:
 
 All five are MIT. A package ships only files from its own directory, so each has a copy of the root `LICENSE`, and so does the C library: change one, change all seven.
 
-Releases are published by `.github/workflows/release.yml` on the GitHub mirror. Tags pushed to tangled reach the mirror, and a `v*` tag starts the workflow. It runs CI and checks that the tag matches every version. Then it publishes the crate, the npm engine, its transport and the CLI, in that order. Alongside them, on macOS, it builds the XCFramework with `swift/build-xcframework.sh --release`, runs the Swift tests on it, attaches it to a GitHub release for the tag, and pushes the Swift package to `orta/attodo-swift`. Any package already published at that version is skipped, so a release that fails partway can be run again.
+Releases are published by `.github/workflows/release.yml` on the GitHub mirror. Tags pushed to tangled reach the mirror, and a `v*` tag starts the workflow. It runs CI and checks that the tag matches every version. Then it publishes the crate, the npm engine, its transport and the CLI, in that order. Alongside them, on macOS, it builds the XCFramework with `swift/build-xcframework.sh --release`, checks it with `swift/check-xcframework.sh` and runs the Swift tests on it, attaches it to a GitHub release for the tag, and pushes the Swift package to `orta/attodo-swift`. Any package already published at that version is skipped, so a release that fails partway can be run again.
 
 The Swift package has a repository of its own because Swift Package Manager reads a package from the root of a repository, and its `Package.swift` has to hold the checksum of a zip that the release builds, which can't be in the commit the tag names. `swift/release-package.sh` writes it from `swift/`, with `.binaryTarget(url:checksum:)` in place of the local XCFramework.
 
@@ -60,7 +60,7 @@ npm publish -w @orta/attodo --access public
 The Swift package needs a Mac with Xcode, every Apple target (`swift/README.md`), the [GitHub CLI](https://cli.github.com) and push access to `orta/attodo-swift`:
 
 ```sh
-swift/build-xcframework.sh --release
+swift/build-xcframework.sh --release && swift/check-xcframework.sh
 (cd swift && ditto -c -k --keepParent Attodo.xcframework ../Attodo.xcframework.zip)
 gh release create v0.2.0 Attodo.xcframework.zip --repo orta/todos.at --verify-tag --title v0.2.0
 git clone git@github.com:orta/attodo-swift.git ../attodo-swift
