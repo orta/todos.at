@@ -754,7 +754,7 @@ __metadata:
     "@atproto/syntax": "npm:^0.8.0"
     "@types/node": "npm:^26.6.11"
     "@types/react": "npm:^19.3.3"
-    attodo-sync: "npm:0.1.2"
+    attodo-sync: "npm:0.1.3"
     ink: "npm:^8.0.0"
     ink-text-input: "npm:^6.0.0"
     react: "npm:^19.3.1"
@@ -1166,7 +1166,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"attodo-sync@npm:0.1.2, attodo-sync@workspace:rust/attodo-wasm/npm":
+"attodo-sync@npm:0.1.3, attodo-sync@workspace:rust/attodo-wasm/npm":
   version: 0.0.0-use.local
   resolution: "attodo-sync@workspace:rust/attodo-wasm/npm"
   languageName: unknown
