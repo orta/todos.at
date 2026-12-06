@@ -61,6 +61,7 @@ describe('the engine, over the transport', () => {
 
   it('syncs the personal space, which it finds or makes', async () => {
     const host = await FakeHost.create([alice])
+    host.scope = OAUTH_SCOPE
     const space = await ensurePersonalSpace(host.agent(alice))
     expect(space).toBe(personalSpaceRef(alice))
     expect(await ensurePersonalSpace(host.agent(alice))).toBe(space)
@@ -81,12 +82,14 @@ describe('the engine, over the transport', () => {
 
   it('takes losing the race to make the personal space as finding it', async () => {
     const host = await FakeHost.create([alice])
+    host.scope = OAUTH_SCOPE
     host.failNext('com.atproto.space.createSpace', xrpcError(400, 'SpaceAlreadyExists'))
     expect(await ensurePersonalSpace(host.agent(alice))).toBe(personalSpaceRef(alice))
   })
 
   it('finds every shared list, page by page', async () => {
     const host = await FakeHost.create([alice])
+    host.scope = OAUTH_SCOPE
     host.spacesPageSize = 2
     for (const key of ['a', 'b', 'c']) host.createSpace(`at:space/${alice}/at.todos.sharedSpace/${key}`)
     host.createSpace(personalSpaceRef(alice))

@@ -28,13 +28,23 @@ export function personalSpaceRef(did: string): string {
   return `at:space/${did}/${PERSONAL_SPACE}/self`
 }
 
-/** Every space of `spaceType` the account owns or has written to. */
-export async function listSpacesOfType(agent: AccountAgent, spaceType: string): Promise<string[]> {
+/**
+ * Every space of `spaceType` the account owns or has written to, or only
+ * those whose authority is `spaceDid`. Listing every authority's needs
+ * `authority=*` for the type in the session's scope, as `space:…sharedSpace`
+ * has; a personal space grant covers only the user's own (SPEC §3.5).
+ */
+export async function listSpacesOfType(agent: AccountAgent, spaceType: string, spaceDid?: AccountAgent['did']): Promise<string[]> {
   const out: string[] = []
   let cursor: string | undefined
   for (;;) {
     const { body } = await xrpc(agent, listSpaces, {
-      params: { spaceType: spaceType as `${string}.${string}.${string}`, limit: 100, ...(cursor ? { cursor } : {}) },
+      params: {
+        spaceType: spaceType as `${string}.${string}.${string}`,
+        limit: 100,
+        ...(spaceDid ? { spaceDid } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
     })
     for (const s of body.spaces) out.push(s.space)
     if (!body.cursor || body.cursor === cursor || body.spaces.length === 0) return out
@@ -48,7 +58,7 @@ export async function listSpacesOfType(agent: AccountAgent, spaceType: string): 
  */
 export async function ensurePersonalSpace(agent: AccountAgent): Promise<string> {
   const ref = personalSpaceRef(agent.did)
-  const found = await listSpacesOfType(agent, PERSONAL_SPACE)
+  const found = await listSpacesOfType(agent, PERSONAL_SPACE, agent.did)
   if (found.includes(ref)) return ref
   try {
     await SpaceClient.createSpace(agent, lexicons.at.todos.personalSpace, {

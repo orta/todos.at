@@ -47,6 +47,28 @@ export function xrpcError(status: number, error: string, message = error, header
   return Response.json({ error, message }, { status, headers })
 }
 
+/**
+ * Whether `scope` grants `read_self` on every space of a type and authority,
+ * as `@atproto/oauth-scopes`' `SpacePermission` decides it. A `space:` grant's
+ * authority is `self` (the user) unless it names one, its skey is `*`, and
+ * its actions are read, create, update and delete, where read covers
+ * read_self.
+ */
+function grantsReadSelf(scope: string, did: string, target: { spaceType: string; authority: string }): boolean {
+  return scope.split(' ').some((value) => {
+    if (!value.startsWith('space:')) return false
+    const [type, query = ''] = value.slice('space:'.length).split('?') as [string, string?]
+    const params = new URLSearchParams(query)
+    const authority = params.get('authority') ?? 'self'
+    const actions = params.getAll('action').length ? params.getAll('action') : ['read', 'create', 'update', 'delete']
+    if (type !== '*' && type !== target.spaceType) return false
+    const granted = authority === 'self' ? did : authority
+    if (granted !== '*' && granted !== target.authority) return false
+    if ((params.get('skey') ?? '*') !== '*') return false
+    return actions.includes('read') || actions.includes('read_self')
+  })
+}
+
 class Refusal extends Error {
   constructor(readonly response: Response) {
     super('refused')
@@ -70,6 +92,11 @@ export class FakeHost {
   readonly log: { nsid: string; oauth?: string; audience?: string }[] = []
   /** `RateLimit-*` headers sent with every `applyWrites`. */
   rateLimit: Record<string, string> = {}
+  /**
+   * The scope every OAuth session was granted. When set, `listSpaces` checks
+   * it as the reference PDS does; when not, it lets everything through.
+   */
+  scope?: string
 
   private constructor() {}
 
@@ -223,8 +250,16 @@ export class FakeHost {
         const did = this.signedIn(oauth)
         this.log.push({ nsid, oauth: did })
         const type = p('spaceType')
+        const spaceDid = p('spaceDid')
+        // As the reference PDS: there's no one space to check, so the filters
+        // are the target, and listing needs `read_self` on all of it.
+        const target = { spaceType: type ?? '*', authority: spaceDid ?? '*' }
+        if (this.scope !== undefined && !grantsReadSelf(this.scope, did, target)) {
+          const needed = `space:${target.spaceType}?authority=${target.authority}&action=read_self`
+          throw new Refusal(xrpcError(403, 'ScopeMissingError', `Missing required scope "${needed}"`))
+        }
         const mine = [...this.spaces]
-          .filter(([, s]) => (s.authority === did || s.repos.has(did)) && (!type || s.type === type))
+          .filter(([, s]) => (s.authority === did || s.repos.has(did)) && (!type || s.type === type) && (!spaceDid || s.authority === spaceDid))
           .map(([ref]) => ref)
           .sort()
         const start = Number(p('cursor') ?? 0)

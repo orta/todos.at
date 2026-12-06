@@ -119,7 +119,7 @@ discover():
     titled from their spaceInfo, under the group's org.atgrp.about displayName
 ```
 
-The personal space is found with `listSpaces(spaceType: at.todos.personalSpace)`. `listSpaces` returns spaces the account owns or has written to. So a group appears once the user has written their `confirmation` in its members space, and a list appears once they've joined it. *(Unverified: that the reference PDS lists a group's members space after a member writes a confirmation there.)* A client watches its groups' members spaces on each poll, so new lists show up on their own (§8.8).
+The personal space is found with `listSpaces(spaceType: at.todos.personalSpace, spaceDid: <the user's DID>)`. Without `spaceDid`, the listing covers every authority's personal spaces, which needs `authority=*` for the type in the scope, and the personal space scopes (§3.5) don't have it, so the PDS refuses with `ScopeMissingError`. `listSpaces` returns spaces the account owns or has written to. So a group appears once the user has written their `confirmation` in its members space, and a list appears once they've joined it. *(Unverified: that the reference PDS lists a group's members space after a member writes a confirmation there.)* A client watches its groups' members spaces on each poll, so new lists show up on their own (§8.8).
 
 **Joining a list.** Being able to read a list doesn't add it to your apps. To add it, the client writes `at.todos.join` (rkey `self`) into the user's own repo in the space. Having written to the space makes it show up in `listSpaces` for every app and device the user has.
 
