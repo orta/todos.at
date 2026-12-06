@@ -33,7 +33,7 @@ If the workflow can't publish, you can. You need Rust, [wasm-pack](https://crate
 
 ```sh
 cargo login && (cd rust && cargo publish -p attodo-sync)
-yarn npm login
+yarn npm login --publish
 yarn install && yarn build
 yarn workspace attodo-sync npm publish --access public
 yarn workspace @orta/attodo npm publish --access public
