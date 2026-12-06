@@ -1,12 +1,14 @@
-//! What crosses between the engine and JavaScript, as plain JSON: both
+//! What crosses between the engine and its bindings, as plain JSON: both
 //! directions for everything a transport sends or receives, and the app's
 //! views. TIDs, CIDs, space references and dates are strings; record values
 //! are in the data model's JSON form (`$link`, `$bytes`), which
-//! `@atproto/lex-json` converts to and from. The shapes are the TypeScript
-//! types in `lib.rs`.
+//! `@atproto/lex-json` converts to and from. The WebAssembly build
+//! (`attodo-wasm`) and the C library (`attodo-ffi`) both use it, so a
+//! transport answers in the same shapes in every language. They are the
+//! TypeScript types in `attodo-wasm/src/lib.rs`.
 //!
-//! Nothing here touches JavaScript, so it's tested natively: each reader
-//! takes back what its writer wrote.
+//! Nothing here touches JavaScript or C, so it's tested natively: each
+//! reader takes back what its writer wrote.
 
 use attodo_sync::cid::Cid;
 use attodo_sync::device::{Device, FlushReport, PullReport, SyncError};

@@ -11,13 +11,16 @@
 //!   ([`attodo_sync::sim`]), for demos and an app's tests. Its clients go
 //!   through the same JavaScript boundary as a real transport.
 //!
-//! Everything crosses as plain JSON ([`json`]). Edits apply at once, also
+//! Everything crosses as plain JSON ([`attodo_json`], which the C library
+//! `attodo-ffi` shares). Edits apply at once, also
 //! while a sync waits on the network: the engine holds the device only
 //! between its awaits ([`attodo_sync::sync`]). One sync per device runs at
 //! a time; a second is refused.
 
 mod js_transport;
-pub mod json;
+
+/// The JSON shapes, shared with the C library.
+pub use attodo_json as json;
 
 use attodo_sync::device::{Device, EditError, SyncError};
 use attodo_sync::sim;

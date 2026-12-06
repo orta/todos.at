@@ -10,11 +10,3 @@ export function attodoHome(): string {
   const base = process.env.XDG_CONFIG_HOME || join(homedir(), '.config')
   return join(base, 'attodo')
 }
-
-/** The OAuth scopes the CLI asks for (SPEC §3.5). */
-export const OAUTH_SCOPE = [
-  'atproto',
-  'space:at.todos.personalSpace?manage=create',
-  'space:at.todos.personalSpace',
-  'space:at.todos.sharedSpace?authority=*',
-].join(' ')

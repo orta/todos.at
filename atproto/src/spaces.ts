@@ -4,11 +4,23 @@
  */
 import { SpaceClient, lexicons as spaceLexicons, personalspace } from '@atproto/lex-space'
 import { xrpc, XrpcResponseError, type AccountAgent } from '@atproto/lex-client'
-import * as lexicons from '../lexicons/index.js'
+import * as lexicons from './lexicons/index.js'
 
 /** The space types (SPEC §3). */
 export const PERSONAL_SPACE = 'at.todos.personalSpace'
 export const SHARED_SPACE = 'at.todos.sharedSpace'
+
+/**
+ * The OAuth scopes an attodo app asks for (SPEC §3.5). An app that finds
+ * lists through groups adds `include:org.atgrp.authParticipate` and
+ * `space:org.atgrp.members?authority=*&action=read`.
+ */
+export const OAUTH_SCOPE = [
+  'atproto',
+  `space:${PERSONAL_SPACE}?manage=create`,
+  `space:${PERSONAL_SPACE}`,
+  `space:${SHARED_SPACE}?authority=*`,
+].join(' ')
 
 const listSpaces = spaceLexicons.com.atproto.space.listSpaces
 

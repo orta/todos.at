@@ -32,13 +32,9 @@
     "prepack": "yarn build"
   },
   "dependencies": {
-    "@atproto/lex": "^0.8.1",
     "@atproto/lex-client": "^0.7.2",
-    "@atproto/lex-data": "^0.1.11",
-    "@atproto/lex-json": "^0.1.11",
-    "@atproto/lex-space": "^0.1.0",
     "@atproto/oauth-client-node": "^0.5.24",
-    "@atproto/syntax": "^0.8.0",
+    "attodo-atproto": "0.1.5",
     "attodo-sync": "0.1.5",
     "ink": "^8.0.0",
     "ink-text-input": "^6.0.0",

@@ -9,10 +9,12 @@ WebAssembly.
 | Crate | Published as | What it is |
 | --- | --- | --- |
 | [`attodo-sync`](attodo-sync) | [crates.io](https://crates.io/crates/attodo-sync) `attodo-sync` | The engine. No I/O: hosts are reached through a `Transport` trait, and `sim` implements one in memory with the reference PDS's semantics. |
-| [`attodo-wasm`](attodo-wasm) | [npm](https://www.npmjs.com/package/attodo-sync) `attodo-sync` | The engine for JavaScript, through wasm-bindgen: a `Device` class, a `Transport` interface for apps to implement, and the simulated network. Everything crosses as plain JSON (`src/json.rs`). The npm package is in [`attodo-wasm/npm`](attodo-wasm/npm). |
+| [`attodo-wasm`](attodo-wasm) | [npm](https://www.npmjs.com/package/attodo-sync) `attodo-sync` | The engine for JavaScript, through wasm-bindgen: a `Device` class, a `Transport` interface for apps to implement, and the simulated network. Everything crosses as plain JSON ([`attodo-json`](attodo-json)). The npm package is in [`attodo-wasm/npm`](attodo-wasm/npm). |
+| [`attodo-ffi`](attodo-ffi) | — (built from source for now) | The engine as a C library, `libattodo`, for Swift, C#, GTK and anything else that can call C: the npm package's API in JSON, and a sync loop the app drives. Header: [`attodo-ffi/include/attodo.h`](attodo-ffi/include/attodo.h). |
+| [`attodo-json`](attodo-json) | — | The JSON shapes the WebAssembly build and the C library share, and their boundary tests. |
 | [`attodo-model`](attodo-model) | — | Exhaustive model checking of the engine with Stateright. |
 
-[`../node`](../node) is a terminal app on the npm package.
+[`../node`](../node) is a terminal app on the npm package. [`../docs`](../docs) has guides for building apps on the engine in JavaScript, Rust, Swift, C# and GTK.
 
 [VERIFICATION.md](VERIFICATION.md) says what is proved, model-checked and
 tested, what an independent audit found and what changed, where this
@@ -48,6 +50,7 @@ cargo test --release -p attodo-model -- --ignored    # the long model-checking r
 cargo kani -p attodo-sync -j 8                 # proofs; needs Kani (cargo install --locked kani-verifier && cargo kani setup)
 cargo run --release -p attodo-model -- race explore  # browse the state space at localhost:3000
 cargo build -p attodo-wasm --target wasm32-unknown-unknown   # the bindings compile for wasm
+(cargo build -p attodo-ffi && cc attodo-ffi/tests/smoke.c -Iattodo-ffi/include target/debug/libattodo.a -lpthread -ldl -lm -o target/smoke && target/smoke)   # the C library, from C
 (cd .. && yarn install && yarn build && yarn test)    # the npm package, and the CLI's tests through it
 ```
 

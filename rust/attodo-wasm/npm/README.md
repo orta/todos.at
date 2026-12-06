@@ -78,7 +78,7 @@ Routing each call to the right host, OAuth, space credentials and checking respo
 - Everything is plain JSON. TIDs and CIDs are strings. Record values are in the data model's JSON form (`$link`, `$bytes`), which `lexToJson` and `jsonToLex` from `@atproto/lex-json` convert. A commit's `data` is `{ $bytes }`.
 - An answer the engine can't read counts as an invalid response from the host. That space is tried again on the next sync.
 
-The package's type definitions document every shape. [`node/src/atproto/transport.ts`](https://github.com/orta/todos.at/blob/main/node/src/atproto/transport.ts) is a complete transport over `@atproto/lex-space`, used by the [`@orta/attodo`](https://www.npmjs.com/package/@orta/attodo) terminal app.
+The package's type definitions document every shape. [`attodo-atproto`](https://www.npmjs.com/package/attodo-atproto) is a complete transport over `@atproto/lex-space`, released with this package. It also finds the user's spaces. The [`@orta/attodo`](https://www.npmjs.com/package/@orta/attodo) terminal app uses both.
 
 ## License
 

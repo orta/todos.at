@@ -1,0 +1,62 @@
+{
+  "name": "attodo-atproto",
+  "version": "0.1.5",
+  "description": "The attodo sync engine on atproto: a Transport for attodo-sync over @atproto/lex-space, finding the user's spaces, and the at.todos lexicons",
+  "keywords": [
+    "atproto",
+    "spaces",
+    "sync",
+    "todo"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orta/todos.at.git",
+    "directory": "atproto"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist",
+    "src"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "lexicons": "lex build --lexicons ../lexicons --out src/lexicons --index-file --clear",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepack": "yarn build"
+  },
+  "dependencies": {
+    "@atproto/lex": "^0.8.1",
+    "@atproto/lex-client": "^0.7.2",
+    "@atproto/lex-data": "^0.1.11",
+    "@atproto/lex-json": "^0.1.11",
+    "@atproto/lex-space": "^0.1.0",
+    "@atproto/syntax": "^0.8.0"
+  },
+  "peerDependencies": {
+    "attodo-sync": "0.1.5"
+  },
+  "devDependencies": {
+    "@atproto/crypto": "^0.5.9",
+    "@atproto/space": "^0.1.0",
+    "attodo-sync": "0.1.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

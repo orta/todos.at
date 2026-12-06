@@ -41,7 +41,9 @@ Five properties, from the smallest unit up:
 | Model checking (Stateright, exhaustive) | 3 and 4 for *every* interleaving of small scenarios, on the real engine | `attodo-model/` | `cargo test --release -p attodo-model -- --include-ignored` |
 | Scenario tests | each sync path, and each spec finding below; edits made while a sync waits; saving and loading; the to-do operations | `attodo-sync/tests/sync.rs`, `tests/views.rs`, `tests/interleaving.rs`, `tests/persist.rs`, `tests/todos.rs`, unit tests | `cargo test` |
 | Audit regression tests | 5, and each audit finding | `attodo-sync/tests/audit.rs` | `cargo test` |
-| Boundary tests | the JSON that crosses between the engine and JavaScript: each reader takes back what its writer wrote, and refuses what's malformed | `attodo-wasm/src/json.rs` | `cargo test` |
+| Boundary tests | the JSON that crosses between the engine and JavaScript or C: each reader takes back what its writer wrote, and refuses what's malformed | `attodo-json/src/lib.rs` | `cargo test` |
+| C library tests | the engine through its C functions: syncing over the simulated network with the app answering each request, edits while a request is out, saving and loading, named failures | `attodo-ffi/tests/ffi.rs`, `attodo-ffi/tests/smoke.c` | `cargo test`; the C program as in its header comment |
+| Transport tests | the engine through WebAssembly and `attodo-atproto`'s transport, against a fake host built from `@atproto/space`'s host-side code (real space credentials, MACs and LtHash commits): sharing a list, the personal space, each call's conversion to the engine's JSON, and how each kind of failure is sorted | `atproto/test/` | `yarn test` (at the repository root) |
 | App tests | the engine through WebAssembly, in the CLI: syncing, saving, edits during a write, refused edits | `node/test/` | `yarn test` (at the repository root) |
 
 ## Kani proofs
@@ -262,7 +264,7 @@ check. The new parts are the boundary and the asynchronous sync.
   (`Device::sync_space` and the rest) runs the same functions with a
   transport that answers at once.
 - **The boundary.** Everything crosses as JSON: TIDs, CIDs and dates as
-  strings, record values in the data model's JSON form. `json.rs` reads and
+  strings, record values in the data model's JSON form. `attodo-json` reads and
   writes each type. Its tests check that each reader takes back what its
   writer wrote, through text as it crosses, and that malformed answers are
   refused: a bad TID, commit data that isn't 32 bytes, an unknown error kind
@@ -714,7 +716,7 @@ departures. JavaScript apps run the same engine, so each is one change.
   but by sampling.
 - **Transport.** `attodo-sync` is sans-IO. The verification covers the engine
   against a simulated host that follows proposal 0016's semantics, not a real
-  PDS. Credentials and MACs (§8.7) belong to the transport. The CLI in
-  `../node` has a real transport (`src/atproto/transport.ts`). Its
-  conversions to the boundary's JSON aren't tested against a real host; the
-  app's tests use the simulator's transport.
+  PDS. Credentials and MACs (§8.7) belong to the transport. The real
+  transport is `attodo-atproto`, in `../atproto`. Its tests run the engine
+  through it against a fake host made of `@atproto/space`'s host-side code,
+  but not against a real PDS; the CLI's tests use the simulator's transport.

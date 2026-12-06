@@ -1,5 +1,6 @@
-# The engine's tests and lints, the WebAssembly build, and the CLI's tests
-# through it. Runs on the GitHub mirror of tangled.org/orta.io/todos.at.
+# The engine's tests and lints, the WebAssembly build and the CLI's tests
+# through it, and the C library with the Swift and .NET packages over it.
+# Runs on the GitHub mirror of tangled.org/orta.io/todos.at.
 name: CI
 
 on:
@@ -27,8 +28,44 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy -p attodo-wasm --target wasm32-unknown-unknown -- -D warnings
       - run: cargo test --workspace
+      - name: The C library links, and syncs from C
+        run: |
+          touch attodo-ffi/src/lib.rs # so that rustc runs, and prints what to link
+          libs=$(cargo rustc -q -p attodo-ffi --lib --crate-type staticlib -- --print native-static-libs 2>&1 | sed -n 's/^note: native-static-libs: //p')
+          cc attodo-ffi/tests/smoke.c -Iattodo-ffi/include target/debug/libattodo.a $libs -o target/smoke
+          target/smoke
       - name: The crate packages and builds on its own
         run: cargo publish -p attodo-sync --dry-run
+
+  # The Swift package, over the C library built as an XCFramework (macOS only).
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        working-directory: rust
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: swift/build-xcframework.sh
+      - run: swift test
+        working-directory: swift
+
+  # The .NET library, over the C library.
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet/build-native.sh
+      - run: dotnet test dotnet/Attodo.slnx
 
   npm:
     runs-on: ubuntu-latest
@@ -51,6 +88,11 @@ jobs:
       - run: yarn build
       - run: yarn typecheck
       - run: yarn test
+      - name: attodo-atproto's lexicon code matches lexicons/
+        run: |
+          yarn workspace attodo-atproto lexicons
+          git diff --exit-code -- atproto/src/lexicons
+          test -z "$(git status --porcelain -- atproto/src/lexicons)"
       # What npm would publish. Not `npm publish --dry-run`: that fails once
       # the version is on npm, which it is from each release until the next.
-      - run: npm pack --dry-run -w attodo-sync -w @orta/attodo
+      - run: npm pack --dry-run -w attodo-sync -w attodo-atproto -w @orta/attodo

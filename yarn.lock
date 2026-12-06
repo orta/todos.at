@@ -745,15 +745,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@orta/attodo@workspace:node"
   dependencies:
-    "@atproto/lex": "npm:^0.8.1"
     "@atproto/lex-client": "npm:^0.7.2"
-    "@atproto/lex-data": "npm:^0.1.11"
-    "@atproto/lex-json": "npm:^0.1.11"
-    "@atproto/lex-space": "npm:^0.1.0"
     "@atproto/oauth-client-node": "npm:^0.5.24"
-    "@atproto/syntax": "npm:^0.8.0"
     "@types/node": "npm:^26.6.11"
     "@types/react": "npm:^19.3.3"
+    attodo-atproto: "npm:0.1.5"
     attodo-sync: "npm:0.1.5"
     ink: "npm:^8.0.0"
     ink-text-input: "npm:^6.0.0"
@@ -1165,6 +1161,27 @@ __metadata:
   checksum: 10c0/bbbcb117ac6480138f8c93cf7f535614282dea9dc828f540cdece85e3c665e8f78958b96afac52f29ff883c72638e6a87d469ecc9fe5bc902df03ed24a55dba8
   languageName: node
   linkType: hard
+
+"attodo-atproto@npm:0.1.5, attodo-atproto@workspace:atproto":
+  version: 0.0.0-use.local
+  resolution: "attodo-atproto@workspace:atproto"
+  dependencies:
+    "@atproto/crypto": "npm:^0.5.9"
+    "@atproto/lex": "npm:^0.8.1"
+    "@atproto/lex-client": "npm:^0.7.2"
+    "@atproto/lex-data": "npm:^0.1.11"
+    "@atproto/lex-json": "npm:^0.1.11"
+    "@atproto/lex-space": "npm:^0.1.0"
+    "@atproto/space": "npm:^0.1.0"
+    "@atproto/syntax": "npm:^0.8.0"
+    attodo-sync: "npm:0.1.5"
+    typescript: "npm:^7.0.2"
+    vite: "npm:^8.4.1"
+    vitest: "npm:^5.1.2"
+  peerDependencies:
+    attodo-sync: 0.1.5
+  languageName: unknown
+  linkType: soft
 
 "attodo-sync@npm:0.1.5, attodo-sync@workspace:rust/attodo-wasm/npm":
   version: 0.0.0-use.local

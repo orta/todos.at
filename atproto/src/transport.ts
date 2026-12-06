@@ -32,7 +32,7 @@ import type {
   WritersPage,
   WriteOk,
 } from 'attodo-sync'
-import * as lexicons from '../lexicons/index.js'
+import * as lexicons from './lexicons/index.js'
 import { PERSONAL_SPACE, SHARED_SPACE } from './spaces.js'
 
 const WRITERS_PAGE = 100

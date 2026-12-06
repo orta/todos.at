@@ -60,7 +60,7 @@ Files live in `$ATTODO_HOME`, else `$XDG_CONFIG_HOME/attodo`, else `~/.config/at
 | Path | What it is |
 | --- | --- |
 | `attodo-sync` (npm) | The sync engine, from `rust/attodo-sync` through `rust/attodo-wasm`. It merges, syncs, verifies, builds the lists and saves the device. It has no I/O and reaches the hosts through a `Transport`. It also provides the in-memory network that `--demo` and the tests use. |
-| `src/atproto/` | The real `Transport`, over `@atproto/lex-space`. It also finds your spaces and creates the personal one. |
+| `attodo-atproto` (npm) | The real `Transport`, over `@atproto/lex-space`, from [`../atproto`](../atproto). It also finds your spaces, creates the personal one, and holds the lexicons' generated code. |
 | `src/auth/oauth.ts` | OAuth login as a loopback client (`@atproto/oauth-client-node`). |
 | `src/app/controller.ts` | The app around the engine: the sync loop, saving, and status for the UI. |
 | `src/tui/App.tsx` | The terminal UI (Ink). |

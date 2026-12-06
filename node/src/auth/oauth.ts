@@ -8,7 +8,8 @@ import {
   type NodeSavedState,
   type OAuthSession,
 } from '@atproto/oauth-client-node'
-import { attodoHome, OAUTH_SCOPE } from '../config.js'
+import { OAUTH_SCOPE } from 'attodo-atproto'
+import { attodoHome } from '../config.js'
 import { JsonFileStore, readJson, writeJson } from '../store.js'
 
 /**

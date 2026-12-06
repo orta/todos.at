@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Attodo.Tests/Attodo.Tests.csproj" />
+  <Project Path="Attodo/Attodo.csproj" />
+</Solution>

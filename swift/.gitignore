@@ -1,0 +1,4 @@
+# Built by build-xcframework.sh from rust/attodo-ffi.
+/Attodo.xcframework
+/.build
+/.swiftpm

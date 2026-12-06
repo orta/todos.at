@@ -1,0 +1,16 @@
+[package]
+name = "attodo-json"
+description = "The JSON that crosses between the attodo sync engine and its bindings: JavaScript (attodo-wasm) and C (attodo-ffi)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+attodo-sync.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

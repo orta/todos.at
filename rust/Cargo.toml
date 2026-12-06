@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["attodo-sync", "attodo-model", "attodo-wasm"]
+members = ["attodo-sync", "attodo-json", "attodo-model", "attodo-wasm", "attodo-ffi"]
 
 [workspace.package]
 version = "0.1.5"
@@ -12,6 +12,7 @@ homepage = "https://tangled.org/orta.io/todos.at"
 
 [workspace.dependencies]
 attodo-sync = { path = "attodo-sync" }
+attodo-json = { path = "attodo-json" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = { version = "1.5", default-features = false }
@@ -23,6 +24,16 @@ stateright = "0.31"
 
 [profile.test]
 opt-level = 2
+
+# The C library as releases ship it (swift/build-xcframework.sh --release):
+# optimised at link time into one object with the parts of std it uses. That
+# happens only when attodo-ffi is built as a staticlib alone, without its
+# rlib: `cargo rustc -p attodo-ffi --lib --profile ffi --crate-type staticlib`.
+# panic stays "unwind": the library catches panics at its C boundary.
+[profile.ffi]
+inherits = "release"
+lto = true
+codegen-units = 1
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

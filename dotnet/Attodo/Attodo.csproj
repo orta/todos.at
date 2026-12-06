@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- .NET 8 (LTS) and later: source-generated P/Invoke and JSON. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Attodo</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+
+    <PackageId>Attodo</PackageId>
+    <!-- The engine's version: [workspace.package] in rust/Cargo.toml, which scripts/versions.mjs sets. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../rust/Cargo.toml')), '(?m)^version = "([^"]+)"').Groups[1].Value)</Version>
+    <Description>The attodo sync engine for .NET: to-dos on atproto permissioned spaces, through the engine's C library (rust/attodo-ffi).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/orta/todos.at</RepositoryUrl>
+    <PackageTags>atproto;sync;todo;local-first</PackageTags>
+  </PropertyGroup>
+
+  <!--
+    The native library is the Rust build of rust/attodo-ffi:
+    libattodo.dylib, libattodo.so or attodo.dll. By default it is taken from
+    rust/target/release (./build-native.sh builds it there) for the machine
+    building this project; override AttodoNativeDir and AttodoRid to point at
+    another build. It is copied next to anything that references this project,
+    and packed as runtimes/<rid>/native/. To pack several platforms, put each
+    build under $(AttodoRuntimesDir)/<rid>/native/ instead.
+  -->
+  <PropertyGroup>
+    <AttodoNativeDir Condition="'$(AttodoNativeDir)' == ''">$(MSBuildThisFileDirectory)../../rust/target/release/</AttodoNativeDir>
+    <AttodoRid Condition="'$(AttodoRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</AttodoRid>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(AttodoNativeDir)libattodo.dylib" Condition="Exists('$(AttodoNativeDir)libattodo.dylib')" Link="libattodo.dylib" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/$(AttodoRid)/native/" />
+    <None Include="$(AttodoNativeDir)libattodo.so" Condition="Exists('$(AttodoNativeDir)libattodo.so')" Link="libattodo.so" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/$(AttodoRid)/native/" />
+    <None Include="$(AttodoNativeDir)attodo.dll" Condition="Exists('$(AttodoNativeDir)attodo.dll')" Link="attodo.dll" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/$(AttodoRid)/native/" />
+    <None Include="$(AttodoRuntimesDir)/**/native/*" Condition="'$(AttodoRuntimesDir)' != ''" Pack="true" PackagePath="runtimes/%(RecursiveDir)" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Attodo.Tests" />
+  </ItemGroup>
+
+</Project>

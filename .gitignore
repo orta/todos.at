@@ -3,6 +3,7 @@ node_modules/
 !.yarn/releases
 /rust/target/
 /node/dist/
+/atproto/dist/
 # Built by `yarn workspace attodo-sync build`.
 /rust/attodo-wasm/npm/node/
 /rust/attodo-wasm/npm/web/

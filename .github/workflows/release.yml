@@ -1,9 +1,11 @@
 # Publishes a release when a version tag (v1.2.3) reaches the GitHub mirror:
-# the crate to crates.io, then the engine and the CLI to npm, all at the
-# tag's version. Each step is skipped if that version is already out, so a
+# the crate to crates.io, then the engine, its transport and the CLI to npm,
+# and alongside them the Swift package to github.com/orta/attodo-swift, all at
+# the tag's version. Each step is skipped if that version is already out, so a
 # failed release can be run again.
 #
-# Both registries use trusted publishing (OIDC): no tokens are stored.
+# Both registries use trusted publishing (OIDC): no tokens are stored for
+# them. The Swift package is pushed with a deploy key (RELEASING.md).
 name: Release
 
 on:
@@ -48,7 +50,7 @@ jobs:
       # reason, which a real publish only logs at --loglevel verbose.
       - name: npm trusts this workflow
         run: |
-          for pkg in attodo-sync @orta/attodo; do
+          for pkg in attodo-sync attodo-atproto @orta/attodo; do
             log=$(npm publish -w "$pkg" --dry-run --loglevel verbose 2>&1) || true
             if ! grep -q "oidc Successfully retrieved and set token" <<<"$log"; then
               echo "::error::npm won't trust this run to publish $pkg: $(grep -E 'verbose oidc|ERR!' <<<"$log" | tail -3)"
@@ -71,18 +73,109 @@ jobs:
             cargo publish -p attodo-sync
           fi
 
-      - name: Publish attodo-sync and @orta/attodo to npm
+      - name: Publish attodo-sync, attodo-atproto and @orta/attodo to npm
         run: |
           version="${GITHUB_REF_NAME#v}"
           tag=latest
           case "$version" in *-*) tag=next ;; esac
-          # The engine first: the CLI depends on it. npm warns that
-          # @orta/attodo's bin "was invalid and removed": Yarn writes the bin
-          # as a string, and npm publishes it as { "attodo": "dist/cli.js" }.
-          for pkg in attodo-sync @orta/attodo; do
+          # The engine first, then its transport: the CLI depends on both.
+          # npm warns that @orta/attodo's bin "was invalid and removed": Yarn
+          # writes the bin as a string, and npm publishes it as
+          # { "attodo": "dist/cli.js" }.
+          for pkg in attodo-sync attodo-atproto @orta/attodo; do
             if [ "$(npm view "$pkg@$version" version 2>/dev/null)" = "$version" ]; then
               echo "$pkg $version is already on npm"
             else
               npm publish -w "$pkg" --access public --provenance --tag "$tag"
             fi
           done
+
+  # The Swift package: the C library built as an XCFramework and attached to a
+  # GitHub release for the tag, and the package that downloads it, pushed to
+  # orta/attodo-swift and tagged at the same version. RELEASING.md covers why
+  # it's a repository of its own, and the deploy key that pushes to it.
+  swift:
+    needs: check
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: write # the GitHub release, and the XCFramework on it
+    env:
+      SWIFT_REPO: orta/attodo-swift
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches every version
+        run: node scripts/versions.mjs --check "$GITHUB_REF_NAME"
+      - name: Is this version out already?
+        id: out
+        env:
+          DEPLOY_KEY: ${{ secrets.SWIFT_DEPLOY_KEY }}
+        run: |
+          if git ls-remote --exit-code --tags "https://github.com/$SWIFT_REPO.git" "refs/tags/$GITHUB_REF_NAME" >/dev/null; then
+            echo "$SWIFT_REPO already has $GITHUB_REF_NAME"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the release environment has no SWIFT_DEPLOY_KEY to push to $SWIFT_REPO with: see RELEASING.md"
+            exit 1
+          fi
+
+      - name: Rust, with every Apple target
+        if: steps.out.outputs.done != 'true'
+        working-directory: rust
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Build the XCFramework
+        if: steps.out.outputs.done != 'true'
+        run: swift/build-xcframework.sh --release
+      - name: The Swift tests pass on it
+        if: steps.out.outputs.done != 'true'
+        working-directory: swift
+        run: swift test
+
+      # Replaces the zip an earlier run attached, if one did: no package names
+      # its checksum until the push below, and this is the build just tested.
+      - name: Attach the XCFramework to the GitHub release
+        id: zip
+        if: steps.out.outputs.done != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          zip="$RUNNER_TEMP/Attodo.xcframework.zip"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            prerelease=
+            case "$tag" in *-*) prerelease=--prerelease ;; esac
+            gh release create "$tag" --verify-tag --title "$tag" $prerelease \
+              --notes "Attodo.xcframework.zip is the engine of the Swift package, [$SWIFT_REPO](https://github.com/$SWIFT_REPO) at $tag: rust/attodo-ffi, built for macOS and iOS."
+          fi
+          (cd swift && ditto -c -k --keepParent Attodo.xcframework "$zip")
+          gh release upload "$tag" "$zip" --clobber
+          echo "checksum=$(shasum -a 256 "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Push the Swift package to orta/attodo-swift
+        if: steps.out.outputs.done != 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.SWIFT_DEPLOY_KEY }}
+          CHECKSUM: ${{ steps.zip.outputs.checksum }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          key="$RUNNER_TEMP/deploy-key"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          # GitHub's published host key, so the key is only ever offered to GitHub.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+
+          dir="$RUNNER_TEMP/attodo-swift"
+          git clone "git@github.com:$SWIFT_REPO.git" "$dir"
+          # Everything in the package is this release's: drop what the last one wrote.
+          git -C "$dir" rm -rq --ignore-unmatch .
+          swift/release-package.sh "$tag" "$CHECKSUM" "$dir"
+          cd "$dir"
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Attodo ${tag#v}" -m "Made by todos.at's release workflow from swift/ at $tag ($GITHUB_SHA)."
+          git tag "$tag"
+          # Both or neither: a rerun finds the tag, or pushes them again.
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
