@@ -1,9 +1,9 @@
 // The app controller over the engine's simulated network: two accounts, a
 // personal space each and a shared list, through add, complete, schedule,
 // trash, sync and a save/restore round trip.
-import { SimNetwork } from 'attodo-sync'
+import { SimNetwork, type DeviceJson, type ObjectRef, type Transport } from 'attodo-sync'
 import { afterEach, describe, expect, it } from 'vitest'
-import { addDays, Controller, isEditFailure, localToday, type ControllerOptions, type DeviceJson, type ObjectRef, type Transport } from '../src/app/controller.js'
+import { addDays, Controller, isEditFailure, localToday, type ControllerOptions } from '../src/index.js'
 
 const ALICE = 'did:plc:alice'
 const BOB = 'did:plc:bob'
@@ -62,6 +62,21 @@ describe('controller', () => {
     expect(a.status.pending).toBe(1)
     await a.sync()
     expect(a.status.pending).toBe(0)
+  })
+
+  it('keeps what an edit changed before it was refused', async () => {
+    const a = await controller(network(), ALICE)
+    await a.sync()
+    const milk = a.add('milk', 'today')
+    await a.sync()
+    const edit = () =>
+      a.edit((d, now) => {
+        d.setTitle(milk, 'oat milk', now)
+        d.set(milk, 'deadline', 'soon', now)
+      })
+    expect(edit).toThrow(expect.objectContaining({ name: 'EditFailure', code: 'InvalidValue' }))
+    expect(titles(a, 'today')).toEqual(['oat milk'])
+    expect(a.status.pending).toBe(1)
   })
 
   it('keeps personal to-dos private and shares shared ones', async () => {

@@ -104,8 +104,8 @@ jobs:
       - name: attodo-atproto's lexicon code matches lexicons/
         run: |
           yarn workspace attodo-atproto lexicons
-          git diff --exit-code -- atproto/src/lexicons
-          test -z "$(git status --porcelain -- atproto/src/lexicons)"
+          git diff --exit-code -- js/atproto/src/lexicons
+          test -z "$(git status --porcelain -- js/atproto/src/lexicons)"
       # What npm would publish. Not `npm publish --dry-run`: that fails once
       # the version is on npm, which it is from each release until the next.
       - run: npm pack --dry-run -w attodo-sync -w attodo-atproto -w @orta/attodo

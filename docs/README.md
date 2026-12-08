@@ -10,13 +10,13 @@ These guides cover how to put the engine in an app, one platform at a time.
 
 | Platform | The engine, as | Guide |
 | --- | --- | --- |
-| JavaScript and TypeScript: web apps, Node, Electron | [`attodo-sync` on npm](../rust/attodo-wasm/npm), compiled to WebAssembly | [javascript.md](javascript.md) |
+| JavaScript and TypeScript: web apps, Node, Electron | [`attodo-sync` on npm](../js/sync), compiled to WebAssembly | [javascript.md](javascript.md) |
 | Rust | [`attodo-sync` on crates.io](../rust/attodo-sync) | [rust.md](rust.md) |
 | Swift: macOS and iOS | `libattodo`, a C library ([`rust/attodo-ffi`](../rust/attodo-ffi)), through the [`Attodo` Swift package](../swift) | [swift.md](swift.md) |
 | C# and .NET | `libattodo`, through the [`Attodo` .NET library](../dotnet) | [csharp.md](csharp.md) |
 | GTK apps on Linux | the Rust crate, with gtk4-rs; or `libattodo` from C, Vala or Python | [gtk.md](gtk.md) |
 
-Each app also needs a transport: the code that carries the engine's requests to atproto hosts. [transport.md](transport.md) covers what it has to do. In JavaScript, [`attodo-atproto`](../atproto) is one, and in Swift, the package's `AttodoAtproto` library is one, with OAuth sign-in. On every other platform, you write one.
+Each app also needs a transport: the code that carries the engine's requests to atproto hosts. [transport.md](transport.md) covers what it has to do. In JavaScript, [`attodo-atproto`](../js/atproto) is one, and in Swift, the package's `AttodoAtproto` library is one, with OAuth sign-in. On every other platform, you write one.
 
 **Status.** The spec is a draft ([SPEC.md](../SPEC.md), draft 1), and so is everything here. The C library and the Swift and .NET packages aren't published yet: you build them from this repository.
 
@@ -83,5 +83,6 @@ A repeating project's instances start empty, because the spec doesn't yet copy w
 ## Where to look
 
 - [SPEC.md](../SPEC.md): the spec. [§2](../SPEC.md#2-the-model-on-one-page) is the model on one page, and [§8](../SPEC.md#8-sync-engine) is the sync engine.
-- [`node/`](../node): `attodo`, a complete terminal app on the npm package. [`node/src/app/controller.ts`](../node/src/app/controller.ts) is the app around the engine, and [`atproto/`](../atproto) is `attodo-atproto`, a complete transport.
+- [`reference/cli`](../reference/cli): the terminal app, a complete app on the npm packages.
+- [`js/atproto`](../js/atproto): `attodo-atproto`. [`controller.ts`](../js/atproto/src/controller.ts) is the app around the engine, and [`transport.ts`](../js/atproto/src/transport.ts) a complete transport.
 - [`rust/VERIFICATION.md`](../rust/VERIFICATION.md): how the engine is checked.

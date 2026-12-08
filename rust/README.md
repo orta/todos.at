@@ -9,12 +9,12 @@ WebAssembly.
 | Crate | Published as | What it is |
 | --- | --- | --- |
 | [`attodo-sync`](attodo-sync) | [crates.io](https://crates.io/crates/attodo-sync) `attodo-sync` | The engine. No I/O: hosts are reached through a `Transport` trait, and `sim` implements one in memory with the reference PDS's semantics. |
-| [`attodo-wasm`](attodo-wasm) | [npm](https://www.npmjs.com/package/attodo-sync) `attodo-sync` | The engine for JavaScript, through wasm-bindgen: a `Device` class, a `Transport` interface for apps to implement, and the simulated network. Everything crosses as plain JSON ([`attodo-json`](attodo-json)). The npm package is in [`attodo-wasm/npm`](attodo-wasm/npm). |
+| [`attodo-wasm`](attodo-wasm) | [npm](https://www.npmjs.com/package/attodo-sync) `attodo-sync` | The engine for JavaScript, through wasm-bindgen: a `Device` class, a `Transport` interface for apps to implement, and the simulated network. Everything crosses as plain JSON ([`attodo-json`](attodo-json)). The npm package is in [`../js/sync`](../js/sync). |
 | [`attodo-ffi`](attodo-ffi) | — (built from source for now) | The engine as a C library, `libattodo`, for Swift, C#, GTK and anything else that can call C: the npm package's API in JSON, and a sync loop the app drives. Header: [`attodo-ffi/include/attodo.h`](attodo-ffi/include/attodo.h). |
 | [`attodo-json`](attodo-json) | — | What the WebAssembly build and the C library share: every `Device` method by name, the JSON shapes, and their boundary tests. |
 | [`attodo-model`](attodo-model) | — | Exhaustive model checking of the engine with Stateright. |
 
-[`../node`](../node) is a terminal app on the npm package. [`../docs`](../docs) has guides for building apps on the engine in JavaScript, Rust, Swift, C# and GTK.
+[`../reference/cli`](../reference/cli) is a terminal app on the npm package. [`../docs`](../docs) has guides for building apps on the engine in JavaScript, Rust, Swift, C# and GTK.
 
 [VERIFICATION.md](VERIFICATION.md) says what is proved, model-checked and
 tested, what an independent audit found and what changed, where this
@@ -66,7 +66,7 @@ toolchain and is run as `cargo +1.93.1 kani` if the pinned one differs.
 cd .. && yarn workspace attodo-sync build     # needs wasm-pack (cargo install wasm-pack)
 ```
 
-`attodo-wasm/npm/build.mjs` runs wasm-pack twice. The Node build is CommonJS and
+`../js/sync/build.mjs` runs wasm-pack twice. The Node build is CommonJS and
 loads the WebAssembly synchronously. The browser build is an ES module that loads
 it before exporting. Both use one `package.json` (`exports` picks the build).
 [RELEASING.md](../RELEASING.md) covers publishing to crates.io and npm.

@@ -13,7 +13,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/orta/todos.at.git",
-    "directory": "node"
+    "directory": "reference/cli"
   },
   "bin": "dist/cli.js",
   "files": [
@@ -32,7 +32,6 @@
     "prepack": "yarn build"
   },
   "dependencies": {
-    "@atproto/lex-client": "^0.7.2",
     "@atproto/oauth-client-node": "^0.5.24",
     "attodo-atproto": "0.3.0",
     "attodo-sync": "0.3.0",

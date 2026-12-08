@@ -1,4 +1,4 @@
-// Serves the transport tests' fake atproto network (atproto/test/host.ts,
+// Serves the transport tests' fake atproto network (js/atproto/test/host.ts,
 // built from @atproto/space's host-side code) over HTTP, for the Swift
 // package's interop tests. Prints the port it listens on, on 127.0.0.1.
 //
@@ -11,7 +11,7 @@
 // `Authorization: DPoP <did>` is that account's OAuth session: the fake
 // doesn't check tokens, only that a DPoP proof came with it.
 import { createServer } from 'node:http'
-import { FakeHost } from '../../atproto/test/host.ts'
+import { FakeHost } from '../../js/atproto/test/host.ts'
 
 const worlds = new Map()
 

@@ -1,0 +1,7 @@
+{
+  // `attodo-atproto/node`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/node", "test/node"],
+  "exclude": []
+}

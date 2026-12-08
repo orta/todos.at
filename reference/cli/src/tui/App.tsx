@@ -5,7 +5,8 @@
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink'
 import TextInput from 'ink-text-input'
 import { useEffect, useReducer, useState } from 'react'
-import { addDays, isEditFailure, type Controller, type Listed, type ListName, type Row, type When } from '../app/controller.js'
+import type { Listed, Row, When } from 'attodo-sync'
+import { addDays, isEditFailure, type Controller, type ListName } from 'attodo-atproto'
 
 type View = { kind: 'list'; name: ListName; label: string } | { kind: 'space'; space: string; label: string }
 
@@ -38,12 +39,8 @@ type Mode = { kind: 'browse' } | { kind: 'add' } | { kind: 'edit'; row: Row } | 
 function useController(c: Controller): number {
   const [tick, bump] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
-    c.on('change', bump)
-    c.on('status', bump)
-    return () => {
-      c.off('change', bump)
-      c.off('status', bump)
-    }
+    const stop = [c.on('change', bump), c.on('status', bump)]
+    return () => stop.forEach((f) => f())
   }, [c])
   return tick
 }

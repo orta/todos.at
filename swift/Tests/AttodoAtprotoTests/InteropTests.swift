@@ -1,5 +1,5 @@
 // The transport against @atproto/space's own host code: the JS transport
-// tests' fake network (atproto/test/host.ts), served over HTTP by
+// tests' fake network (js/atproto/test/host.ts), served over HTTP by
 // fake-host.mjs. It issues real space credentials and checks their request
 // signatures, answers with real MACs and keeps real commits, so a sync here
 // is checked as a real host would check it. Runs when ATTODO_FAKE_HOST names

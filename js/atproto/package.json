@@ -1,7 +1,7 @@
 {
   "name": "attodo-atproto",
   "version": "0.3.0",
-  "description": "The attodo sync engine on atproto: a Transport for attodo-sync over @atproto/lex-space, finding the user's spaces, and the at.todos lexicons",
+  "description": "The attodo sync engine on atproto: a Transport for attodo-sync over @atproto/lex-space, finding the user's spaces, the sync loop, signing in from Node, and the at.todos lexicons",
   "keywords": [
     "atproto",
     "spaces",
@@ -13,12 +13,16 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/orta/todos.at.git",
-    "directory": "atproto"
+    "directory": "js/atproto"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -34,9 +38,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "lexicons": "lex build --lexicons ../lexicons --out src/lexicons --index-file --clear",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p tsconfig.node.build.json",
+    "lexicons": "lex build --lexicons ../../lexicons --out src/lexicons --index-file --clear",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
     "prepack": "yarn build"
   },
@@ -49,11 +53,19 @@
     "@atproto/syntax": "^0.8.0"
   },
   "peerDependencies": {
+    "@atproto/oauth-client-node": "^0.5.24",
     "attodo-sync": "0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@atproto/oauth-client-node": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@atproto/crypto": "^0.5.9",
+    "@atproto/oauth-client-node": "^0.5.24",
     "@atproto/space": "^0.1.0",
+    "@types/node": "^26.6.11",
     "attodo-sync": "0.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

@@ -6,6 +6,9 @@ import { SpaceClient, lexicons as spaceLexicons, personalspace } from '@atproto/
 import { xrpc, XrpcResponseError, type AccountAgent } from '@atproto/lex-client'
 import * as lexicons from './lexicons/index.js'
 
+/** The user's spaces, as references. */
+export type Spaces = { personal: string; shared: string[] }
+
 /** The space types (SPEC §3). */
 export const PERSONAL_SPACE = 'at.todos.personalSpace'
 export const SHARED_SPACE = 'at.todos.sharedSpace'
@@ -73,4 +76,9 @@ export async function ensurePersonalSpace(agent: AccountAgent): Promise<string> 
 /** The shared lists the user has joined (§3.3). Groups' members spaces are not watched yet. */
 export async function joinedSharedSpaces(agent: AccountAgent): Promise<string[]> {
   return listSpacesOfType(agent, SHARED_SPACE)
+}
+
+/** The personal space, created if missing, and the shared lists the user has joined. */
+export async function findSpaces(agent: AccountAgent): Promise<Spaces> {
+  return { personal: await ensurePersonalSpace(agent), shared: await joinedSharedSpaces(agent) }
 }
