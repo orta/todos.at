@@ -73,7 +73,7 @@ impl World {
     }
 
     fn lists(&self) -> Lists {
-        lists(&self.replica, parse_local_date("2026-12-05").unwrap())
+        lists(&self.replica, parse_local_date("2026-12-05").unwrap(), 0)
     }
 }
 

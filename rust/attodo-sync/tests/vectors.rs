@@ -4,7 +4,8 @@
 use attodo_sync::cid::Cid;
 use attodo_sync::datetime::Timestamp;
 use attodo_sync::lthash::{hex, LtHash};
-use attodo_sync::syntax;
+use attodo_sync::repeat::Rule;
+use attodo_sync::syntax::{self, LocalDate};
 use attodo_sync::tid::Tid;
 use attodo_sync::value::Value;
 use serde_json::Value as J;
@@ -101,4 +102,28 @@ fn repo_commit_digest() {
         h.add_record(r["collection"].as_str().unwrap(), r["rkey"].as_str().unwrap(), &cid);
     }
     assert_eq!(hex(&h.digest()), rc["digest"].as_str().unwrap());
+}
+
+/// SPEC §7's rules, against the `rrule` npm package
+/// (`fixtures/gen-rrule-vectors.mjs`): forwards from each date to the next,
+/// and back to each from the days that follow it.
+#[test]
+fn repeat_rules_match_rrule() {
+    let v: J = serde_json::from_str(include_str!("fixtures/rrule-vectors.json")).unwrap();
+    let date = |s: &str| syntax::parse_local_date(s).unwrap();
+    for case in v.as_array().unwrap() {
+        let anchor = date(case["anchor"].as_str().unwrap());
+        let rule = Rule::parse(case["rule"].as_str().unwrap()).unwrap_or_else(|| panic!("{case}"));
+        let want: Vec<LocalDate> = case["dates"].as_array().unwrap().iter().map(|d| date(d.as_str().unwrap())).collect();
+        let mut day = anchor.add_days(-1).unwrap();
+        for w in &want {
+            assert_eq!(rule.next_after(anchor, day), Some(*w), "after {day}: {case}");
+            assert_eq!(rule.last_by(anchor, w.add_days(-1).unwrap()), (day >= anchor).then_some(day), "before {w}: {case}");
+            assert_eq!(rule.last_by(anchor, *w), Some(*w), "on {w}: {case}");
+            day = *w;
+        }
+        if want.len() < 24 {
+            assert!(rule.next_after(anchor, day).is_none_or(|d| d >= date("2036-01-01")), "after the last: {case}");
+        }
+    }
 }

@@ -391,6 +391,8 @@ public sealed class SyncLoop(
             }
             Changed?.Invoke();
         }
+        // Repeating to-dos that came due.
+        if (device.MaterializeRepeats(DateOnly.FromDateTime(DateTime.Now)).Count > 0) Edited();
         Save();
     }
 
@@ -467,7 +469,27 @@ sync.Edited();
 
 `AddTodo`'s `When` is `Inbox`, `Today`, `Evening`, `Tomorrow`, `Anytime` or `Someday`. A shared list has no inbox, so there `Inbox` means `Anytime`. `device.SpaceList(space)` is a shared list's own list, and `device.Pending` counts the changes that haven't reached a host, which is worth showing while offline.
 
-When the engine refuses an edit, it throws an `EditFailureException`. Its `Code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue` or `UnknownSpace`.
+When the engine refuses an edit, it throws an `EditFailureException`. Its `Code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `UnknownSpace`, `Template` (a repeat still to come can't be completed or scheduled) or `Unsent` (`RemoveSpace` would lose changes).
+
+`Create`, `Set` and `SetPlan` reach the rest of the data model ([SPEC §4](../SPEC.md#4-data-model)): areas, projects, headings, checklists, tags, and your app's own data in extensions, as `ext:` and an NSID under a domain you control. Fields are `System.Text.Json.Nodes`:
+
+```csharp
+var personal = device.PersonalSpace!;
+var trip = device.Create(personal, ObjectCollection.Project, new() { ["title"] = "Trip" });
+var pack = device.Create(personal, ObjectCollection.Item, new() { ["title"] = "Pack", ["placement"] = new JsonObject { ["project"] = trip.Id } });
+device.Create(personal, ObjectCollection.ChecklistItem, new() { ["title"] = "Socks", ["placement"] = new JsonObject { ["item"] = pack.Id } });
+device.Set(pack, "deadline", "2026-12-24"); // null clears it
+device.SetPlan(pack, "reminder", new JsonObject { ["time"] = "08:00" }); // only the user sees it
+device.Create(personal, ObjectCollection.Item, new()
+{
+    ["title"] = "Bins out",
+    ["repeat"] = new JsonObject { ["rule"] = "FREQ=WEEKLY;BYDAY=MO", ["anchor"] = today.ToString("O") },
+});
+device.MoveToSpace(trip, sharedSpace); // shares the project, with everything in it
+sync.Edited();
+```
+
+`Object`, `Objects`, `Checklist` and `Plan` read it back. `Reorder` and `ReorderToday` change the order. [The overview](README.md#what-a-device-can-do) lists every method, and what holds for all of them.
 
 In WPF, WinUI or Avalonia, rebuild the list on screen from `Rows` when `Changed` fires, on the UI thread: `Changed` comes from a thread-pool thread after a sync. Key each row by its `Object`, so that a sync only updates the rows that changed. Recompute `today` when the date changes.
 

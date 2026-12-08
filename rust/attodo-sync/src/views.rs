@@ -7,13 +7,14 @@
 //! precisely (documented on each list), and every app built on this crate
 //! (natively, or through the WebAssembly build) uses it.
 //!
-//! Not implemented: future occurrences of repeat templates in Upcoming (§7)
-//! need an RRULE engine. Templates themselves are never listed.
+//! A repeat template (§7) is listed only in Upcoming, once, with the date of
+//! its next occurrence. [`crate::todos`] gives the ones after that.
 
 use crate::datetime::Timestamp;
 use crate::merge::Merged;
 use crate::overlay::{parse_overlay, RegisterName};
 use crate::plan::Subject;
+use crate::repeat::{instance_of, Repeat, Repeats};
 use crate::replica::{Replica, SpaceKind};
 use crate::schema::{self, Collection};
 use crate::syntax::{parse_local_date, LocalDate, SpaceRef};
@@ -83,12 +84,36 @@ pub enum PositionKey {
     Unplaced(Timestamp, String),
 }
 
+impl PositionKey {
+    /// The key of the object `id`, from its merge. One that doesn't exist
+    /// sorts last.
+    pub(crate) fn of(id: &str, m: Option<&Merged>) -> PositionKey {
+        match string_at(m.and_then(|m| m.get("placement")), "position") {
+            Some(p) => PositionKey::At(p.as_bytes().to_vec(), id.to_owned()),
+            None => PositionKey::Unplaced(m.map(|m| m.created_at.clone()).unwrap_or_else(|| Timestamp { ms: i64::MAX, raw: String::new() }), id.to_owned()),
+        }
+    }
+}
+
 /// Today's order: the viewer's `todayPosition` first (those without one
 /// after), then date, then position.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TodayKey {
     At(Vec<u8>),
     Unset,
+}
+
+/// Where an object is, by id, after the repairs of §5.8.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    /// A to-do's area may be its project's.
+    pub area: Option<String>,
+    pub project: Option<String>,
+    pub heading: Option<String>,
+    /// A checklist item's to-do.
+    pub item: Option<String>,
+    /// A tag's parent.
+    pub parent: Option<String>,
 }
 
 /// One space's objects, merged, with the repairs of §5.8 available.
@@ -109,8 +134,69 @@ impl SpaceObjects {
         Some(SpaceObjects { space: space.clone(), kind: s.kind, objects })
     }
 
+    /// Just the objects that decide the place and state of one: itself and
+    /// what it's under, or for a tag every tag.
+    pub fn around(replica: &Replica, space: &SpaceRef, c: Collection, id: &str) -> Option<SpaceObjects> {
+        let s = replica.space(space)?;
+        let mut objects: BTreeMap<Collection, BTreeMap<String, Merged>> = BTreeMap::new();
+        if c == Collection::Tag {
+            objects.insert(c, s.objects(&replica.me, c));
+        }
+        let mut todo = vec![(c, id.to_owned())];
+        while let Some((c, id)) = todo.pop() {
+            if objects.get(&c).is_some_and(|o| o.contains_key(&id)) {
+                continue;
+            }
+            let Some(m) = s.object(&replica.me, c, &id) else { continue };
+            for (key, parent) in [("area", Collection::Area), ("project", Collection::Project), ("heading", Collection::Heading), ("item", Collection::Item)] {
+                if let Some(p) = string_at(m.get("placement"), key) {
+                    todo.push((parent, p.to_owned()));
+                }
+            }
+            objects.entry(c).or_default().insert(id, m);
+        }
+        Some(SpaceObjects { space: space.clone(), kind: s.kind, objects })
+    }
+
     pub fn get(&self, c: Collection, id: &str) -> Option<&Merged> {
         self.objects.get(&c)?.get(id)
+    }
+
+    /// Where an object is, after repairs.
+    pub fn place(&self, c: Collection, id: &str) -> Place {
+        let mut p = self.place_in(c, id);
+        if c == Collection::Tag {
+            p.parent = self.tag_parents().remove(id).flatten();
+        }
+        p
+    }
+
+    /// [`place`](Self::place), but for a tag's parent.
+    pub(crate) fn place_in(&self, c: Collection, id: &str) -> Place {
+        let own = |s: &str| s.to_owned();
+        match c {
+            Collection::Project => Place { area: self.area_of(c, id).map(own), ..Place::default() },
+            Collection::Heading => Place { project: self.project_of(c, id).map(own), ..Place::default() },
+            Collection::Item => Place {
+                area: self.effective_area(c, id).map(own),
+                project: self.project_of(c, id).map(own),
+                heading: self.heading_of(id).map(own),
+                ..Place::default()
+            },
+            Collection::ChecklistItem => Place { item: self.item_of(id).map(own), ..Place::default() },
+            _ => Place::default(),
+        }
+    }
+
+    /// A checklist item's to-do, if it exists.
+    fn item_of(&self, id: &str) -> Option<&str> {
+        string_at(self.placement(Collection::ChecklistItem, id), "item").filter(|i| self.exists(Collection::Item, i))
+    }
+
+    /// Whether readers hide an object (§5.8): it's deleted, under a deleted
+    /// parent, or a checklist item whose to-do doesn't exist.
+    pub fn is_hidden(&self, c: Collection, id: &str) -> bool {
+        self.is_deleted(c, id) || (c == Collection::ChecklistItem && self.item_of(id).is_none())
     }
 
     fn exists(&self, c: Collection, id: &str) -> bool {
@@ -178,7 +264,7 @@ impl SpaceObjects {
                 }
             }
             Collection::ChecklistItem => {
-                if let Some(i) = string_at(self.placement(c, id), "item").filter(|i| self.exists(Collection::Item, i)) {
+                if let Some(i) = self.item_of(id) {
                     out.push((Collection::Item, i));
                 }
             }
@@ -207,7 +293,7 @@ impl SpaceObjects {
         string_at(self.get(c, id).and_then(|m| m.get("status")), "state").unwrap_or("open")
     }
 
-    fn is_template(&self, c: Collection, id: &str) -> bool {
+    pub fn is_template(&self, c: Collection, id: &str) -> bool {
         self.get(c, id).is_some_and(|m| m.get("repeat").is_some())
     }
 
@@ -221,11 +307,26 @@ impl SpaceObjects {
 
     /// §6.3.
     pub fn is_active(&self, c: Collection, id: &str) -> bool {
+        !self.is_template(c, id) && self.is_open(c, id)
+    }
+
+    /// What §6.3 asks of anything but a template. A template that is open
+    /// makes instances.
+    fn is_open(&self, c: Collection, id: &str) -> bool {
         !self.is_deleted(c, id)
             && !self.is_trashed(c, id)
             && self.state(c, id) == "open"
-            && !self.is_template(c, id)
             && !self.ancestors(c, id).iter().any(|(pc, pid)| self.is_closed(*pc, pid))
+    }
+
+    /// Every template that makes instances, with its rule.
+    pub(crate) fn templates(&self) -> Vec<(Collection, &str, Repeat)> {
+        [Collection::Item, Collection::Project]
+            .into_iter()
+            .flat_map(|c| self.objects.get(&c).into_iter().flatten().map(move |(id, m)| (c, id, m)))
+            .filter_map(|(c, id, m)| Some((c, id.as_str(), Repeat::of(m)?)))
+            .filter(|(c, id, _)| self.is_open(*c, id))
+            .collect()
     }
 
     fn ancestors(&self, c: Collection, id: &str) -> Vec<(Collection, &str)> {
@@ -239,11 +340,7 @@ impl SpaceObjects {
     }
 
     pub fn position_key(&self, c: Collection, id: &str) -> PositionKey {
-        let m = self.get(c, id);
-        match string_at(m.and_then(|m| m.get("placement")), "position") {
-            Some(p) => PositionKey::At(p.as_bytes().to_vec(), id.to_owned()),
-            None => PositionKey::Unplaced(m.map(|m| m.created_at.clone()).unwrap_or_else(|| Timestamp { ms: i64::MAX, raw: String::new() }), id.to_owned()),
-        }
+        PositionKey::of(id, self.get(c, id))
     }
 
     /// The checklist of a to-do, in order. Items whose to-do doesn't exist
@@ -331,12 +428,24 @@ pub fn plans(replica: &Replica) -> BTreeMap<Subject, Merged> {
 pub struct Viewer<'a> {
     pub me: &'a str,
     pub today: LocalDate,
+    /// See [`crate::device::Device::utc_offset_minutes`].
+    pub utc_offset_minutes: i32,
     pub plans: &'a BTreeMap<Subject, Merged>,
 }
 
 impl Viewer<'_> {
     fn plan_get(&self, subject: &Subject, name: &str) -> Option<&Value> {
         self.plans.get(subject)?.registers.get(&RegisterName::core(name))?.value.as_ref()
+    }
+
+    /// `reminder` or `tags`, from the viewer's plan for an object, or for
+    /// an instance whose plan never set it, from the plan for its template
+    /// (§7).
+    pub(crate) fn personal(&self, s: &SpaceObjects, c: Collection, id: &str, name: &str) -> Option<&Value> {
+        let name = RegisterName::core(name);
+        let entry = |id: &str| self.plans.get(&Subject::object(&s.space, c, id))?.registers.get(&name);
+        let own = entry(id).or_else(|| entry(&instance_of(id, s.get(c, id)?)?.0));
+        own?.value.as_ref()
     }
 
     /// §6.1.
@@ -423,9 +532,9 @@ impl Viewer<'_> {
 
 /// Every list, for one viewer on one day, across all the spaces in the
 /// replica.
-pub fn lists(replica: &Replica, today: LocalDate) -> Lists {
+pub fn lists(replica: &Replica, today: LocalDate, utc_offset_minutes: i32) -> Lists {
     let plans = plans(replica);
-    let viewer = Viewer { me: &replica.me, today, plans: &plans };
+    let viewer = Viewer { me: &replica.me, today, utc_offset_minutes, plans: &plans };
     let spaces: Vec<SpaceObjects> = replica.spaces.keys().filter_map(|s| SpaceObjects::read(replica, s)).collect();
     lists_of(&viewer, &spaces)
 }
@@ -452,6 +561,17 @@ pub fn lists_of(viewer: &Viewer, spaces: &[SpaceObjects]) -> Lists {
     let mut trash: Sorted<(PositionKey, ObjectRef)> = Vec::new();
 
     for s in spaces {
+        // Upcoming: each template's next occurrence.
+        let templates = s.templates();
+        if !templates.is_empty() {
+            let repeats = Repeats::read(s, viewer.utc_offset_minutes);
+            for (c, id, repeat) in templates.into_iter().filter(|(c, id, _)| viewer.is_relevant(s, *c, id)) {
+                for d in repeats.after(&repeat, c, id, today, 1) {
+                    let object = ObjectRef { space: s.space.clone(), collection: c, id: id.to_owned() };
+                    upcoming.push(((d, s.position_key(c, id), object.clone()), Listed { object, date: Some(d) }));
+                }
+            }
+        }
         for c in [Collection::Item, Collection::Project] {
             let Some(objs) = s.objects.get(&c) else { continue };
             for id in objs.keys() {

@@ -44,15 +44,50 @@ Times are epoch microseconds. Dates are `YYYY-MM-DD`. Spaces are space reference
 
 | | |
 | --- | --- |
-| `lists(today)` | Inbox, Today, Evening, Upcoming, Anytime, Someday, Logbook and Trash (SPEC §6), as `Listed[]` |
+| `lists(today, utcOffsetMinutes?)` | Inbox, Today, Evening, Upcoming, Anytime, Someday, Logbook and Trash (SPEC §6), as `Listed[]` |
 | `spaceList(space)` | everything active in one space: a shared list's own view |
-| `rows(listed, today)` | what to show for each: title, notes, state, date, deadline, evening, project, list title |
+| `rows(listed, today)` | what to show for each: title, notes, state, date, deadline, evening, project, area, tags, assignees, reminder, whether it repeats, list title |
+| `object(ref)` | one object: its registers, extensions included, where it is, and whether it's active |
+| `objects(space, collection)` | every object of one collection, in order: a space's areas or tags, say |
+| `checklist(ref)` | a to-do's steps, in order |
+| `plan(subject)` | the user's private plan for an object or a space (§4.9) |
+| `occurrences(ref, after, limit)` | the coming dates of a repeating to-do (§7) |
+| `movedTo(ref)` | where something moved to another space is now |
 | `spaces()`, `spaceTitle(space)`, `personalSpace()` | the spaces this device syncs |
 | `pending()` | how many changes haven't reached the hosts yet |
+| `rejected(space)` | changes a host refused; `dismissRejected(space, path?)` forgets them |
 
 ### Editing
 
-`addTodo`, `setTitle`, `setNotes`, `toggleDone`, `schedule`, `trash` and `deleteForever` apply at once, offline too, and are sent on the next sync. Scheduling a to-do in a shared list sets the user's private plan for it (§4.9), so the others don't see it. When the engine refuses an edit, it throws an `Error` named `EditFailure`. Its `code` says why: `ReadOnly`, `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `UnknownSpace`.
+`addTodo`, `setTitle`, `setNotes`, `toggleDone`, `setState`, `schedule`, `trash` and `deleteForever` apply at once, offline too, and are sent on the next sync. Scheduling a to-do in a shared list sets the user's private plan for it (§4.9), so the others don't see it. When the engine refuses an edit, it throws an `Error` named `EditFailure`. Its `code` says why: `ReadOnly`, `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `UnknownSpace`, `Template` (a repeat still to come can't be completed or scheduled) or `Unsent` (`removeSpace` would lose changes).
+
+`create`, `set` and `setPlan` work on everything else in the spec: areas, projects, headings, checklists and tags, every register, and your app's own data in extensions (§4.10):
+
+```ts
+const now = Date.now() * 1000
+const work = device.create(personal, 'at.todos.area', { title: 'Work' }, now)
+const ship = device.create(personal, 'at.todos.item', { title: 'Ship v2', placement: { area: work.id } }, now)
+device.set(ship, 'deadline', '2026-12-24', now)
+device.setPlan(ship, 'ext:com.example.planner.effort', { points: 3 }, now)
+device.plan(ship).ext?.['com.example.planner.effort'] // { points: 3 }
+```
+
+- `set` changes the object, which every member of a shared list sees. `setPlan` changes the user's own layer over it, which nobody else does.
+- A register is replaced whole. `undefined` or `null` clears it.
+- Name extensions with an NSID under a domain you control. Their numbers are integers: atproto records can't hold fractions.
+- A register the lexicon doesn't declare, or a value that isn't atproto data, throws a `TypeError`.
+
+| | |
+| --- | --- |
+| `reorder(refs, now)` | puts objects of one space in this order |
+| `reorderToday(refs, today, now)` | orders the user's Today, which nobody else sees |
+| `positionBetween(before?, after?)` | one `position` between two others, to set yourself |
+| `moveToSpace(ref, space, now, placement?)` | moves an area, project or to-do to another space, with everything in it (§5.6) |
+| `clearPlan(subject, now)` | removes the user's plan |
+| `materializeRepeats(today, now, utcOffsetMinutes?)` | makes the repeating to-dos that came due (§7): call it after each round of syncing |
+| `joinList(space, now)`, `leaveList(space)` | adds a shared list to all the user's apps, or takes it away (§3.3) |
+| `removeSpace(space, discard?)` | stops syncing a space on this device |
+| `adoptNow(space, did)` | keeps a departed member's edits without waiting (§5.7) |
 
 ### Syncing
 

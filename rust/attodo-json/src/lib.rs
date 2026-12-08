@@ -7,21 +7,33 @@
 //! transport answers in the same shapes in every language. They are the
 //! TypeScript types in `attodo-wasm/src/lib.rs`.
 //!
+//! [`call`] is a device's methods, by name, for both: a method added there is
+//! in every language's library.
+//!
 //! Nothing here touches JavaScript or C, so it's tested natively: each
 //! reader takes back what its writer wrote.
 
+mod args;
+mod calls;
+
+pub use args::Args;
+pub use calls::{call, CallError};
+
 use attodo_sync::cid::Cid;
 use attodo_sync::device::{Device, FlushReport, PullReport, SyncError};
+use attodo_sync::overlay::{parse_overlay, Entry, RegisterName};
+use attodo_sync::plan::Subject;
 use attodo_sync::pull::{Commit, OpEntry, OpsPage, PullError};
 use attodo_sync::replica::{RecordPath, SpaceKind};
 use attodo_sync::schema::Collection;
 use attodo_sync::syntax::{parse_local_date, LocalDate, SpaceRef};
 use attodo_sync::tid::Tid;
-use attodo_sync::todos::{Row, SpaceInfo, When};
+use attodo_sync::todos::{ObjectInfo, RejectedWrite, Row, SpaceInfo, State, When};
 use attodo_sync::transport::{RateLimit, Snapshot, TResult, TransportError, Write, WriteOk, WriterEntry, WritersPage};
 use attodo_sync::value::{json_lone_surrogates, Value};
-use attodo_sync::views::{Listed, Lists, ObjectRef};
+use attodo_sync::views::{Listed, Lists, ObjectRef, Place};
 use serde_json::{json, Map, Value as J};
+use std::collections::BTreeMap;
 
 pub type R<T> = Result<T, String>;
 
@@ -85,6 +97,10 @@ pub fn when(s: &str) -> R<When> {
     When::parse(s).ok_or_else(|| format!("invalid when: {s}"))
 }
 
+pub fn state(s: &str) -> R<State> {
+    State::parse(s).ok_or_else(|| format!("invalid state: {s}"))
+}
+
 pub fn space_kind(s: &str) -> R<SpaceKind> {
     match s {
         "personal" => Ok(SpaceKind::Personal),
@@ -97,7 +113,7 @@ fn cid(s: &str) -> R<Cid> {
     Cid::parse(s).ok_or_else(|| format!("invalid CID: {s}"))
 }
 
-fn value(j: &J) -> R<Value> {
+pub fn value(j: &J) -> R<Value> {
     Value::from_json(j).map_err(|e| e.0)
 }
 
@@ -355,12 +371,111 @@ pub fn object_ref_json(o: &ObjectRef) -> J {
 
 pub fn object_ref(j: &J) -> R<ObjectRef> {
     let o = obj(j, "ref")?;
-    let collection = string(o, "collection")?;
-    Ok(ObjectRef {
-        space: space(string(o, "space")?)?,
-        collection: Collection::from_nsid(collection).ok_or_else(|| format!("not an object collection: {collection}"))?,
-        id: string(o, "id")?.to_owned(),
+    Ok(ObjectRef { space: space(string(o, "space")?)?, collection: object_collection(string(o, "collection")?)?, id: string(o, "id")?.to_owned() })
+}
+
+/// A collection of merged objects (§4.1). Plans, joins and space info have
+/// rules of their own, so they can't be edited as objects.
+pub fn object_collection(s: &str) -> R<Collection> {
+    Collection::from_nsid(s).filter(|c| c.is_object()).ok_or_else(|| format!("not an object collection: {s}"))
+}
+
+/// What a plan is about: an object reference, or `{ space }` for a space.
+pub fn subject(j: &J) -> R<Subject> {
+    let s = Subject::from_value(&value(j)?).ok_or_else(|| format!("invalid subject: {j}"))?;
+    match &s.object {
+        Some((c, _)) if !c.is_object() => Err(format!("not an object collection: {}", c.nsid())),
+        _ => Ok(s),
+    }
+}
+
+/// A register the lexicon declares. The engine carries registers it doesn't
+/// know, from later drafts, but an app that names one has made a typo, or
+/// wants an extension (§4.10).
+fn core_register(c: Collection, name: &str) -> R<RegisterName> {
+    if c.registers().contains(&name) {
+        Ok(RegisterName::core(name))
+    } else {
+        Err(format!("{} has no register {name}", c.nsid()))
+    }
+}
+
+/// A register by name: one the lexicon declares, or `ext:` and an
+/// extension's NSID, as [`Device::set_plan`] takes it.
+pub fn register(c: Collection, name: &str) -> R<RegisterName> {
+    match name.strip_prefix("ext:") {
+        Some(key) => Ok(RegisterName::Ext(key.to_owned())),
+        None => core_register(c, name),
+    }
+}
+
+/// A new object's registers, shaped as in its record, with extensions under
+/// `ext`. `null` counts as absent.
+pub fn fields(c: Collection, j: &J) -> R<Vec<(RegisterName, Value)>> {
+    let mut out = Vec::new();
+    for (name, v) in obj(j, "fields")?.iter().filter(|(_, v)| !v.is_null()) {
+        if name == "ext" {
+            for (key, v) in obj(v, "ext")?.iter().filter(|(_, v)| !v.is_null()) {
+                out.push((RegisterName::Ext(key.clone()), value(v)?));
+            }
+        } else {
+            out.push((core_register(c, name)?, value(v)?));
+        }
+    }
+    Ok(out)
+}
+
+/// Registers with a value, shaped as [`fields`] reads them.
+fn fields_json(registers: &BTreeMap<RegisterName, Entry>) -> J {
+    let (mut out, mut ext) = (Map::new(), Map::new());
+    for (name, e) in registers {
+        let Some(v) = &e.value else { continue };
+        match name {
+            RegisterName::Core(n) => out.insert(n.clone(), v.to_json()),
+            RegisterName::Ext(k) => ext.insert(k.clone(), v.to_json()),
+        };
+    }
+    if !ext.is_empty() {
+        out.insert("ext".into(), J::Object(ext));
+    }
+    J::Object(out)
+}
+
+/// A JSON object of what's present.
+fn present<const N: usize>(fields: [(&str, Option<&String>); N]) -> Map<String, J> {
+    fields.into_iter().filter_map(|(k, v)| Some((k.to_owned(), J::String(v?.clone())))).collect()
+}
+
+fn place_json(p: &Place) -> J {
+    let Place { area, project, heading, item, parent } = p;
+    let fields = [("area", area), ("project", project), ("heading", heading), ("item", item), ("parent", parent)];
+    J::Object(present(fields.map(|(k, v)| (k, v.as_ref()))))
+}
+
+pub fn object_info_json(i: &ObjectInfo) -> J {
+    json!({
+        "object": object_ref_json(&i.object),
+        "createdAt": i.merged.created_at.raw,
+        "fields": fields_json(&i.merged.registers),
+        "place": place_json(&i.place),
+        "trashed": i.trashed,
+        "active": i.active,
     })
+}
+
+pub fn rejected_json(r: &RejectedWrite) -> J {
+    let mut m = present([("error", Some(&r.error)), ("title", r.title.as_ref())]);
+    m.insert("path".into(), path_json(&r.path));
+    J::Object(m)
+}
+
+/// The fields of the user's plan for `s`. No plan is `{}`: a plan with every
+/// register cleared means the same (§4.9).
+pub fn plan_json(d: &Device, s: &Subject) -> J {
+    d.plan(s)
+        .filter(|v| v.get("subject").and_then(Subject::from_value).as_ref() == Some(s))
+        .and_then(|v| parse_overlay(Collection::Plan, &v))
+        .map_or_else(|| json!({}), |o| fields_json(&o.registers))
 }
 
 pub fn listed_json(l: &Listed) -> J {
@@ -401,27 +516,24 @@ pub fn lists_json(l: &Lists) -> J {
 }
 
 pub fn row_json(r: &Row) -> J {
-    let mut m = Map::new();
+    let date = r.date.map(|d| d.to_string());
+    let mut m = present([
+        ("title", Some(&r.title)),
+        ("notes", r.notes.as_ref()),
+        ("state", Some(&r.state)),
+        ("date", date.as_ref()),
+        ("deadline", r.deadline.as_ref()),
+        ("project", r.project.as_ref()),
+        ("area", r.area.as_ref()),
+        ("reminder", r.reminder.as_ref()),
+        ("spaceTitle", r.space_title.as_ref()),
+    ]);
     m.insert("object".into(), object_ref_json(&r.object));
-    m.insert("title".into(), J::String(r.title.clone()));
-    if let Some(n) = &r.notes {
-        m.insert("notes".into(), J::String(n.clone()));
-    }
-    m.insert("state".into(), J::String(r.state.clone()));
-    if let Some(d) = r.date {
-        m.insert("date".into(), J::String(d.to_string()));
-    }
-    if let Some(d) = &r.deadline {
-        m.insert("deadline".into(), J::String(d.clone()));
-    }
     m.insert("evening".into(), J::Bool(r.evening));
     m.insert("trashed".into(), J::Bool(r.trashed));
-    if let Some(p) = &r.project {
-        m.insert("project".into(), J::String(p.clone()));
-    }
-    if let Some(t) = &r.space_title {
-        m.insert("spaceTitle".into(), J::String(t.clone()));
-    }
+    m.insert("tags".into(), json!(r.tags));
+    m.insert("assignees".into(), json!(r.assignees));
+    m.insert("repeats".into(), J::Bool(r.repeats));
     J::Object(m)
 }
 
@@ -433,7 +545,7 @@ fn kind_name(k: SpaceKind) -> &'static str {
 }
 
 pub fn space_info_json(s: &SpaceInfo) -> J {
-    json!({ "space": s.space.to_string(), "kind": kind_name(s.kind), "title": s.title, "readOnly": s.read_only })
+    json!({ "space": s.space.to_string(), "kind": kind_name(s.kind), "title": s.title, "readOnly": s.read_only, "joined": s.joined, "unlisted": s.unlisted })
 }
 
 /// `{ name, message }`: [`SyncError::name`] and its description.
@@ -448,24 +560,9 @@ fn pull_error_json(e: &PullError) -> J {
 /// What one sync of a space did, with what the user needs to know about
 /// each refused write: its error, and the title of what it was.
 pub fn report_json(d: &Device, s: &SpaceRef, pull: &PullReport, flush: &FlushReport) -> J {
-    let space = d.replica.space(s);
-    let rejected: Vec<J> = flush
-        .rejected
-        .iter()
-        .map(|p| {
-            let mut m = Map::new();
-            m.insert("path".into(), path_json(p));
-            let error = space.and_then(|sp| sp.rejected.get(p)).map_or("refused", |r| r.error.as_str());
-            m.insert("error".into(), J::String(error.to_owned()));
-            let title = Collection::from_nsid(&p.collection)
-                .and_then(|c| d.object(s, c, &p.rkey))
-                .and_then(|o| o.get("title").and_then(Value::as_str).map(str::to_owned));
-            if let Some(t) = title {
-                m.insert("title".into(), J::String(t));
-            }
-            J::Object(m)
-        })
-        .collect();
+    let known = d.rejected(s);
+    let refused = |p: &RecordPath| RejectedWrite { path: p.clone(), error: "refused".into(), title: None };
+    let rejected: Vec<J> = flush.rejected.iter().map(|p| rejected_json(&known.iter().find(|r| r.path == *p).cloned().unwrap_or_else(|| refused(p)))).collect();
     let mut flush_j = Map::new();
     flush_j.insert("written".into(), json!(flush.written));
     flush_j.insert("rejected".into(), J::Array(rejected));
@@ -608,6 +705,54 @@ mod tests {
             Listed { object: ObjectRef { space: sp(), collection: Collection::Project, id: "p".into() }, date: None },
         ];
         assert_eq!(listed(&cross(listed_all_json(&ls))).unwrap(), ls);
-        assert!(object_ref(&json!({ "space": sp().to_string(), "collection": "at.todos.nope", "id": "x" })).is_err());
+        for c in ["at.todos.nope", "at.todos.plan", "at.todos.join", "at.todos.spaceInfo"] {
+            assert!(object_ref(&json!({ "space": sp().to_string(), "collection": c, "id": "x" })).is_err(), "{c}");
+        }
+    }
+
+    #[test]
+    fn fields_read_back() {
+        let now = 1_765_000_000_000_000;
+        let mut d = Device::new("did:plc:alice", 1, 1);
+        d.add_space(&sp(), SpaceKind::Shared);
+        let j = json!({
+            "title": "Ship v2",
+            "deadline": "2026-12-24",
+            "placement": { "area": "work", "position": "a0" },
+            "ext": { "com.example.timer.estimate": { "minutes": 90 } },
+        });
+        let o = ObjectRef { space: sp(), collection: Collection::Item, id: "x".into() };
+        d.create(&o.space, o.collection, &o.id, &fields(o.collection, &cross(j.clone())).unwrap(), now).unwrap();
+        let written = |d: &Device| object_info_json(&d.info(&o).unwrap())["fields"].clone();
+        assert_eq!(written(&d), j);
+        // Cleared registers are left out, and `ext` with the last of them.
+        for name in ["deadline", "ext:com.example.timer.estimate"] {
+            d.set(&o.space, o.collection, &o.id, &register(o.collection, name).unwrap(), None, now + 1).unwrap();
+        }
+        assert_eq!(written(&d), json!({ "title": "Ship v2", "placement": { "area": "work", "position": "a0" } }));
+        assert_eq!(fields(Collection::Item, &json!({ "notes": null, "ext": { "com.example.a": null } })).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn only_declared_registers_are_named() {
+        for bad in ["deadlin", "createdAt", "deleted", "clock", "ext", "$type", "reminder"] {
+            assert!(register(Collection::Item, bad).is_err(), "{bad}");
+        }
+        assert!(fields(Collection::Area, &json!({ "deadline": "2026-12-24" })).is_err());
+        assert!(fields(Collection::Item, &json!({ "ext:com.example.a": 1 })).is_err());
+        assert!(fields(Collection::Item, &json!({ "ext": { "com.example.a": 1.5 } })).is_err());
+        assert!(register(Collection::Plan, "subject").is_err());
+        assert!(register(Collection::Plan, "reminder").is_ok());
+    }
+
+    #[test]
+    fn subjects_are_spaces_or_objects() {
+        let space = sp().to_string();
+        assert_eq!(subject(&json!({ "space": space })).unwrap(), Subject::space(&sp()));
+        let item = json!({ "space": space, "collection": "at.todos.item", "id": "x" });
+        assert_eq!(subject(&item).unwrap(), Subject::object(&sp(), Collection::Item, "x"));
+        for bad in [json!({ "space": space, "id": "x" }), json!({ "space": "kitchen" }), json!({ "space": space, "collection": "at.todos.join", "id": "self" }), json!({ "space": space, "collection": "at.todos.item", "id": "a b" })] {
+            assert!(subject(&bad).is_err(), "{bad}");
+        }
     }
 }

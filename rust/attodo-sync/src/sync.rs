@@ -460,6 +460,7 @@ pub async fn sync_space<T: Transport>(
         let mut d = dev.borrow_mut();
         d.process_departures(space, now_micros);
         d.compact_tombstones(space);
+        d.settle_moves(space);
     }
     let flushed = flush(dev, t, space, now_micros).await?;
     Ok((pulled, flushed))

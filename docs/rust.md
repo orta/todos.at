@@ -83,8 +83,12 @@ async fn sync_all(device: &RefCell<Device>, transport: &mut impl Transport, now_
             Err(e) => eprintln!("{}: {e}", device.borrow().space_title(&space)),
         }
     }
+    // Repeating to-dos that came due. They're sent with the next round.
+    device.borrow_mut().materialize_repeats(local_today(), now_micros);
 }
 ```
+
+`local_today` is the user's local date as a `LocalDate`, from your time library. Set `device.utc_offset_minutes` from it too, when the app starts and when the offset changes: it isn't saved. Repeats that count from when the last one was done need it.
 
 Before each round, find the user's spaces and add new ones with `device.borrow_mut().add_space(&space, SpaceKind::Personal)` or `SpaceKind::Shared` ([overview](README.md#the-shape-of-every-app)). Discovery calls the user's PDS directly, so it lives with your transport's code.
 
@@ -212,9 +216,9 @@ d.toggle_done(&milk, now)?;
 drop(d); // before the next .await
 ```
 
-`device.borrow().space_list(&space)` is a shared list's own list, and `device.borrow().pending()` counts changes that haven't reached a host. An edit the engine refuses returns an `EditError`: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue` and so on.
+`device.borrow().space_list(&space)` is a shared list's own list, and `device.borrow().pending()` counts changes that haven't reached a host. An edit the engine refuses returns an `EditError`: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `Template` (a repeat still to come can't be completed or scheduled) and so on.
 
-The to-do operations in `todos` are the ones every binding shares. Rust apps can also reach the level below them, where any object and register can be edited. Values are checked against the lexicons, so an invalid one is refused, not written:
+`create`, `set` and `set_plan` reach the rest of the data model, where any object and register can be edited. Values are checked against the lexicons, so an invalid one is refused, not written:
 
 ```rust
 use attodo_sync::obj;
@@ -222,6 +226,7 @@ use attodo_sync::overlay::RegisterName;
 use attodo_sync::plan::Subject;
 use attodo_sync::schema::Collection;
 use attodo_sync::value::Value;
+use attodo_sync::views::ObjectRef;
 
 let mut d = device.borrow_mut();
 let project = new_id(&mut last_id, now, d.clock_id)?;
@@ -229,7 +234,17 @@ d.create(&personal, Collection::Project, &project, &[(RegisterName::core("title"
 d.set(&personal, Collection::Item, &milk.id, &RegisterName::core("placement"), Some(obj! {"project" => Value::str(&project)}), now)?;
 // A reminder lives on the user's plan for the to-do (SPEC §4.9).
 d.set_plan(&Subject::object(&personal, Collection::Item, &milk.id), "reminder", Some(obj! {"time" => Value::str("09:00")}), now)?;
+
+let repeat = obj! {"rule" => Value::str("FREQ=WEEKLY;BYDAY=MO"), "anchor" => Value::String(today.to_string())};
+let bins = new_id(&mut last_id, now, d.clock_id)?;
+d.create(&personal, Collection::Item, &bins, &[(RegisterName::core("title"), Value::str("Bins out")), (RegisterName::core("repeat"), repeat)], now)?;
+
+// Share the project: it moves to the list, with everything in it.
+let project = ObjectRef { space: personal.clone(), collection: Collection::Project, id: project };
+d.move_to_space(&project, &shared, None, &mut last_id, now)?;
 ```
+
+`info`, `objects`, `checklist` and `plan` read it back. `reorder` and `reorder_today` change the order. [The overview](README.md#what-a-device-can-do) lists every method, and what holds for all of them.
 
 `Device::join_list` and `leave_list` add a shared list to the user's apps and take it away again ([SPEC §3.3](../SPEC.md#33-finding-joining-and-leaving)).
 

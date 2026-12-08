@@ -26,7 +26,6 @@
 //! reported as an error named `Panic`; the device then refuses every call
 //! but [`attodo_device_free`].
 
-mod args;
 mod device;
 mod pump;
 mod sim;
@@ -61,6 +60,13 @@ impl Failure {
 
     fn panic() -> Failure {
         Failure::new("Panic", "Panic", "the engine panicked; this device can no longer be used")
+    }
+}
+
+/// An argument that didn't read.
+impl From<String> for Failure {
+    fn from(m: String) -> Failure {
+        Failure::argument(m)
     }
 }
 

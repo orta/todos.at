@@ -18,7 +18,8 @@
  *
  * Error names:
  *   EditFailure      the engine refused an edit. code: ReadOnly, Deleted,
- *                    NotFound, TooLarge, InvalidValue, UnknownSpace, ...
+ *                    NotFound, TooLarge, InvalidValue, UnknownSpace,
+ *                    Template, Unsent, ...
  *   SyncFailure      a space couldn't be synced at all. code: Transport:Network,
  *                    AccessLost:SpaceDeleted, Blocked, ... (the engine's
  *                    SyncError::name)
@@ -27,7 +28,7 @@
  *                    NotSyncing: none is; Busy: the device is in use
  *   Panic            a bug in the engine; the device refuses further calls
  *
- * Shapes (ObjectRef, Lists, Row, SpaceInfo, SyncReport, DeviceJson, the
+ * Shapes (ObjectRef, ObjectInfo, Lists, Row, SpaceInfo, SyncReport, DeviceJson, the
  * transport's requests and answers) are the TypeScript types the npm
  * package declares, in rust/attodo-wasm/src/lib.rs. Times are epoch
  * microseconds (JSON numbers); dates are "YYYY-MM-DD" (the user's local
@@ -77,27 +78,60 @@ void attodo_device_free(AttodoDevice *device);
  * Calls a method of the device: `method` is the npm package's name for it,
  * `args_json` a JSON object of its arguments by name (NULL for none).
  *
- *   me                {}                                  -> string
- *   clockId           {}                                  -> number
- *   syncing           {}                                  -> boolean
- *   toJson            {}                                  -> DeviceJson, to save
- *   addSpace          {space, kind: "personal"|"shared"}
- *   personalSpace     {}                                  -> string, or no value
- *   spaces            {}                                  -> SpaceInfo[]
- *   spaceTitle        {space}                             -> string
- *   pending           {}                                  -> number
- *   lists             {today}                             -> Lists
- *   spaceList         {space}                             -> Listed[]
- *   rows              {listed: Listed[], today}           -> Row[]
- *   addTodo           {space, title, when, today, nowMicros} -> ObjectRef
- *   setTitle          {object: ObjectRef, title, nowMicros}
- *   setNotes          {object, notes, nowMicros}          (empty clears)
- *   toggleDone        {object, nowMicros}
- *   schedule          {object, when, today, nowMicros}
- *   trash             {object, trashed: boolean, nowMicros}
- *   deleteForever     {object, nowMicros}
+ * An argument marked ? may be left out.
+ *
+ * The device:
+ *   me                 {}                                  -> string
+ *   clockId            {}                                  -> number
+ *   syncing            {}                                  -> boolean
+ *   toJson             {}                                  -> DeviceJson, to save
+ *   pending            {}                                  -> number
+ *
+ * Spaces:
+ *   addSpace           {space, kind: "personal"|"shared"}
+ *   removeSpace        {space, discard?: boolean}          (not while syncing)
+ *   personalSpace      {}                                  -> string, or no value
+ *   spaces             {}                                  -> SpaceInfo[]
+ *   spaceTitle         {space}                             -> string
+ *   joinList           {space, nowMicros}
+ *   leaveList          {space}
+ *   adoptNow           {space, did}                        -> number
+ *   rejected           {space}                             -> RejectedWrite[]
+ *   dismissRejected    {space, path?: RecordPath}
+ *
+ * Reading:
+ *   lists              {today, utcOffsetMinutes?}          -> Lists
+ *   spaceList          {space}                             -> Listed[]
+ *   rows               {listed: Listed[], today}           -> Row[]
+ *   object             {object: ObjectRef}                 -> ObjectInfo, or no value
+ *   objects            {space, collection}                 -> ObjectInfo[]
+ *   checklist          {object}                            -> ObjectInfo[]
+ *   plan               {subject: PlanSubject}              -> Fields
+ *   movedTo            {object}                            -> ObjectRef, or no value
+ *   occurrences        {object, after, limit, utcOffsetMinutes?} -> string[]
+ *   positionBetween    {before?, after?}                   -> string
+ *
+ * Editing:
+ *   addTodo            {space, title, when, today, nowMicros} -> ObjectRef
+ *   create             {space, collection, fields: Fields, nowMicros, id?} -> ObjectRef
+ *   set                {object, register, value?, nowMicros}  (no value clears)
+ *   setPlan            {subject, register, value?, nowMicros} (no value clears)
+ *   clearPlan          {subject, nowMicros}
+ *   setTitle           {object, title, nowMicros}
+ *   setNotes           {object, notes, nowMicros}          (empty clears)
+ *   toggleDone         {object, nowMicros}
+ *   setState           {object, state: "open"|"completed"|"canceled", nowMicros}
+ *   schedule           {object, when, today, nowMicros}
+ *   trash              {object, trashed: boolean, nowMicros}
+ *   deleteForever      {object, nowMicros}
+ *   reorder            {objects: ObjectRef[], nowMicros}
+ *   reorderToday       {objects, today, nowMicros}
+ *   moveToSpace        {object, space, nowMicros, placement?} -> ObjectRef
+ *   materializeRepeats {today, nowMicros, utcOffsetMinutes?}  -> ObjectRef[]
  *
  * `when` is "inbox", "today", "evening", "tomorrow", "anytime" or "someday".
+ * `utcOffsetMinutes` is the user's offset from UTC, east positive. Left out,
+ * the last one given stands; a device starts at 0.
  */
 char *attodo_device_call(const AttodoDevice *device, const char *method, const char *args_json);
 

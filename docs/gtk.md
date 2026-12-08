@@ -97,7 +97,7 @@ impl State {
 }
 ```
 
-`sync_all` is the round from the [Rust guide](rust.md#3-syncing-and-the-device-it-shares). Then sync on the usual rhythm ([SPEC §8.8](../SPEC.md#88-when-to-sync)): when the window opens, when it becomes active again, and every 30 seconds:
+`sync_all` is the round from the [Rust guide](rust.md#3-syncing-and-the-device-it-shares). It calls `local_today`, which is in section 5, to make the repeating to-dos that came due. Then sync on the usual rhythm ([SPEC §8.8](../SPEC.md#88-when-to-sync)): when the window opens, when it becomes active again, and every 30 seconds:
 
 ```rust
 state.sync_now();
@@ -195,11 +195,11 @@ For long lists, move to a `gtk::ListView` over a `gio::ListStore`, keyed by each
 ## 6. Shipping
 
 - **Flatpak.** The app needs `--share=network`. It needs no other permission: the device file lives in the app's own data directory, and the keyring goes through the Secret portal.
-- **Reminders.** The engine doesn't schedule reminders yet ([overview](README.md#what-the-engine-doesnt-do-yet)). When it does, a native app fires them from its own copy, offline too, with `gio::Notification`, and the Background portal keeps it running while the window is closed.
+- **Reminders.** Each row has the user's `reminder`, a time on its scheduled date. The app fires it from its own copy, offline too, with `gio::Notification`. The Background portal keeps the app running while the window is closed.
 
 ## GTK apps in C, Vala or Python
 
-Apps that aren't in Rust use `libattodo`, the C library in [`rust/attodo-ffi`](../rust/attodo-ffi). Its header, [`attodo.h`](../rust/attodo-ffi/include/attodo.h), documents every call. It is the npm package's API with JSON in and out, so json-glib reads its answers. Build it with `cargo build -p attodo-ffi --release` in `rust/`, then link `libattodo.so`, or the static `libattodo.a` with the system libraries that `cargo rustc -p attodo-ffi --lib -- --print native-static-libs` lists.
+Apps that aren't in Rust use `libattodo`, the C library in [`rust/attodo-ffi`](../rust/attodo-ffi). Its header, [`attodo.h`](../rust/attodo-ffi/include/attodo.h), documents every call, and [the overview](README.md#what-a-device-can-do) lists what a device can do. It is the npm package's API with JSON in and out, so json-glib reads its answers. Build it with `cargo build -p attodo-ffi --release` in `rust/`, then link `libattodo.so`, or the static `libattodo.a` with the system libraries that `cargo rustc -p attodo-ffi --lib -- --print native-static-libs` lists.
 
 A sync is a loop the app drives, which suits GLib's asynchronous calls:
 

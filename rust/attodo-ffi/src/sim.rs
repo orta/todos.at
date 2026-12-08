@@ -2,9 +2,8 @@
 //! app's tests: it answers a sync's requests as the hosts would, through the
 //! same JSON a real transport answers with.
 
-use crate::args::Args;
 use crate::{lock, Failure, Outcome};
-use attodo_json as json;
+use attodo_json::{self as json, Args};
 use attodo_sync::sim::{Fault, SimNetwork};
 use attodo_sync::sync::block_on;
 use attodo_sync::transport::{Transport, TransportError};

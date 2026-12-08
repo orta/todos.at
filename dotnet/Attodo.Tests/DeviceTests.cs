@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Attodo;
 
 namespace Attodo.Tests;
@@ -269,6 +270,96 @@ public sealed class DeviceTests : IDisposable
         var report = await alice.SyncAsync(Shared, net.Client(Alice), Now);
         Assert.Equal(1, report.Flush.Written);
         Assert.Equal(0, alice.Pending);
+    }
+
+    private static string? Title(ObjectInfo o) => o.Fields["title"]?.GetValue<string>();
+
+    [Fact]
+    public async Task WorksOnAnyObject()
+    {
+        var alice = Joined(Alice);
+        var home = Personal(Alice);
+        var trip = alice.Create(home, ObjectCollection.Project, new JsonObject { ["title"] = "Trip" }, now: Now);
+        JsonObject In(string title) => new() { ["title"] = title, ["placement"] = new JsonObject { ["project"] = trip.Id } };
+        var pack = alice.Create(home, ObjectCollection.Item, In("Pack"), now: Now);
+        var book = alice.Create(home, ObjectCollection.Item, In("Book"), id: "import-1", now: Now);
+        alice.Create(home, ObjectCollection.ChecklistItem, new JsonObject { ["title"] = "Socks", ["placement"] = new JsonObject { ["item"] = pack.Id } }, now: Now);
+        Assert.Equal("import-1", book.Id);
+        Assert.Equal(["Socks"], alice.Checklist(pack).Select(Title));
+
+        alice.Set(pack, "deadline", "2026-12-06", Now);
+        alice.Set(pack, "ext:com.example.effort", 3, Now);
+        alice.SetPlan(pack, "reminder", new JsonObject { ["time"] = "08:00" }, Now);
+        alice.SetPlan(new PlanSubject(Shared), "include", "assigned", Now);
+        Assert.Equal("08:00", alice.Plan(pack)["reminder"]!["time"]!.GetValue<string>());
+        Assert.Equal("assigned", alice.Plan(new PlanSubject(Shared))["include"]!.GetValue<string>());
+        var info = alice.Object(pack)!;
+        Assert.Equal((trip.Id, true, false), (info.Place.Project, info.Active, info.Trashed));
+        Assert.Equal(3, info.Fields["ext"]!["com.example.effort"]!.GetValue<int>());
+        alice.Reorder([book, pack], Now);
+        Assert.Equal(["Book", "Pack"], alice.Objects(home, ObjectCollection.Item).Select(Title));
+        alice.ReorderToday([pack], Today, Now);
+
+        Row RowOf(ObjectRef o) => alice.Rows([new Listed(o)], Today).Single();
+        var row = RowOf(pack);
+        Assert.Equal(("08:00", "Trip", false), (row.Reminder, row.Project, row.Repeats));
+        Assert.Empty(row.Tags);
+        alice.SetState(trip, TodoState.Canceled, Now);
+        Assert.Equal("canceled", RowOf(pack).State);
+        alice.Set(pack, "deadline", null, Now.AddSeconds(1));
+        alice.ClearPlan(pack, Now.AddSeconds(1));
+        Assert.Empty(alice.Plan(pack));
+        Assert.Null(alice.Object(pack)!.Fields["deadline"]);
+
+        var moved = alice.MoveToSpace(trip, Shared, now: Now.AddSeconds(2));
+        Assert.Equal(moved, alice.MovedTo(trip));
+        Assert.Null(alice.Object(trip));
+        foreach (var space in new[] { Shared, home })
+        {
+            await alice.SyncAsync(space, net.Client(Alice), Now.AddSeconds(3));
+        }
+        Assert.Equal(0, alice.Pending);
+        Assert.Equal("a0V", alice.PositionBetween("a0", "a1"));
+        Assert.Equal("a0", alice.PositionBetween(null, null));
+    }
+
+    [Fact]
+    public void RepeatsAfterCompletionInTheUsersTimeZone()
+    {
+        var alice = Joined(Alice);
+        var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(13), "east", "east");
+        var rule = new JsonObject { ["rule"] = "FREQ=DAILY", ["mode"] = "afterCompletion", ["anchor"] = "2026-12-06" };
+        var water = alice.Create(Personal(Alice), ObjectCollection.Item, new JsonObject { ["title"] = "Water", ["repeat"] = rule }, now: Now);
+        var made = alice.MaterializeRepeats(Today, Now, east);
+        Assert.Equal(["Water"], Titles(alice, alice.Lists(Today, east).Today));
+        // Noon UTC is the next day, 13 hours east.
+        var noon = Now.AddHours(3);
+        alice.ToggleDone(made.Single(), noon);
+        Assert.Equal([new DateOnly(2026, 12, 8)], alice.Occurrences(water, Today, 3, east));
+        var next = alice.Lists(Today, east).Upcoming;
+        Assert.Equal([new Listed(water, new DateOnly(2026, 12, 8))], next);
+        Assert.True(alice.Rows(next, Today).Single().Repeats);
+        Assert.Equal("Template", Assert.Throws<EditFailureException>(() => alice.ToggleDone(water, noon)).Code);
+    }
+
+    [Fact]
+    public async Task JoinsLeavesAndRemovesLists()
+    {
+        var alice = Joined(Alice);
+        bool IsJoined() => alice.Spaces().Single(s => s.Space == Shared).Joined;
+        Assert.False(IsJoined());
+        alice.JoinList(Shared, Now);
+        Assert.True(IsJoined());
+        Assert.Equal("Unsent", Assert.Throws<EditFailureException>(() => alice.RemoveSpace(Shared)).Code);
+        await alice.SyncAsync(Shared, net.Client(Alice), Now);
+        alice.LeaveList(Shared);
+        await alice.SyncAsync(Shared, net.Client(Alice), Now);
+        Assert.Equal(0, alice.AdoptNow(Shared, Bob));
+        Assert.Empty(alice.Rejected(Shared));
+        alice.DismissRejected(Shared);
+        alice.DismissRejected(Shared, new RecordPath(ObjectCollection.Item, "x"));
+        alice.RemoveSpace(Shared);
+        Assert.Single(alice.Spaces());
     }
 
     [Fact]
