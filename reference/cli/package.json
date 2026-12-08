@@ -1,6 +1,6 @@
 {
   "name": "@orta/attodo",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "To-dos in the terminal, synced through atproto permissioned spaces with the attodo sync engine",
   "keywords": [
     "atproto",
@@ -33,8 +33,8 @@
   },
   "dependencies": {
     "@atproto/oauth-client-node": "^0.5.24",
-    "attodo-atproto": "0.3.0",
-    "attodo-sync": "0.3.0",
+    "attodo-atproto": "0.4.0",
+    "attodo-sync": "0.4.0",
     "ink": "^8.0.0",
     "ink-text-input": "^6.0.0",
     "react": "^19.3.1"

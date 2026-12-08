@@ -748,8 +748,8 @@ __metadata:
     "@atproto/oauth-client-node": "npm:^0.5.24"
     "@types/node": "npm:^26.6.11"
     "@types/react": "npm:^19.3.3"
-    attodo-atproto: "npm:0.3.0"
-    attodo-sync: "npm:0.3.0"
+    attodo-atproto: "npm:0.4.0"
+    attodo-sync: "npm:0.4.0"
     ink: "npm:^8.0.0"
     ink-text-input: "npm:^6.0.0"
     react: "npm:^19.3.1"
@@ -1161,7 +1161,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"attodo-atproto@npm:0.3.0, attodo-atproto@workspace:js/atproto":
+"attodo-atproto@npm:0.4.0, attodo-atproto@workspace:js/atproto":
   version: 0.0.0-use.local
   resolution: "attodo-atproto@workspace:js/atproto"
   dependencies:
@@ -1175,20 +1175,20 @@ __metadata:
     "@atproto/space": "npm:^0.1.0"
     "@atproto/syntax": "npm:^0.8.0"
     "@types/node": "npm:^26.6.11"
-    attodo-sync: "npm:0.3.0"
+    attodo-sync: "npm:0.4.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.1"
     vitest: "npm:^5.1.2"
   peerDependencies:
     "@atproto/oauth-client-node": ^0.5.24
-    attodo-sync: 0.3.0
+    attodo-sync: 0.4.0
   peerDependenciesMeta:
     "@atproto/oauth-client-node":
       optional: true
   languageName: unknown
   linkType: soft
 
-"attodo-sync@npm:0.3.0, attodo-sync@workspace:js/sync":
+"attodo-sync@npm:0.4.0, attodo-sync@workspace:js/sync":
   version: 0.0.0-use.local
   resolution: "attodo-sync@workspace:js/sync"
   dependencies:
