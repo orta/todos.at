@@ -442,6 +442,14 @@ Because a dropped register changes the merge, every implementation must accept a
 
   A big move can mean thousands of writes. They go through the outbox at the pace the write budget allows (§8.6), while the replica shows the result at once. Clients that come across a plan or link to a moved object SHOULD follow `movedTo`.
 
+  The copies and the tombstones are in different repos, so they can't be written together. A client MUST NOT send the tombstones until every copy has been accepted. Until then the other members see both, which is better than neither. If a copy is refused, the client keeps the original.
+
+  Some things can't be copied as they are:
+  - **Ids.** An id already deleted in the destination can't be used again, as when something moves away and back. That copy gets a fresh id, and whatever refers to it in the move is changed to match.
+  - **Tags** are ids of the space's own tags. Moving from the personal space to a shared list, they go on the user's plan for the copy, so they stay private. Between shared lists, or from one to the personal space, each becomes the destination's tag with the same title, made if there is none. Tags on the user's plan become the copy's own in the personal space.
+  - **Schedule.** Moving into the personal space, the plan's `schedule`, if there is one, becomes the object's own, and a loose to-do with no schedule gets `anytime`, so that it doesn't land in the Inbox. Moving into a shared list, `inbox` becomes `anytime`.
+  - **Repeats** (§7). A template takes along its open instances that are still where it is. If its latest instance stays behind, the client also writes a tombstone in the destination at the id that instance would have there. Otherwise the copied template would make that occurrence again.
+
 ### 5.7 Adoption
 
 When a writer is removed from a space, readers drop their repo, and with it every register where their write was winning. To-dos they created disappear, and to-dos they ticked come back. Adoption prevents that: another member copies the departing member's entries, with their original clocks, into their own overlays. The register order doesn't depend on who holds an entry (§5.3), so a copied entry wins exactly where the original did, and the merged result doesn't change.
@@ -520,7 +528,7 @@ A to-do or project is **active** if it exists and is not deleted, not trashed, `
 | --- | --- | --- |
 | Inbox | personal-space to-dos with effective start `inbox` and no date | position |
 | Today | to-dos and projects with date ≤ today, plus those with deadline ≤ today unless `plan.deadlineDismissed` equals the deadline. "This Evening" is the subset with `evening: true`. | `plan.todayPosition`, then date, then position |
-| Upcoming | date > today, deadline > today, and unmaterialized future occurrences of repeat templates (§7) | date |
+| Upcoming | date > today, deadline > today, and unmaterialized future occurrences of repeat templates (§7), at least the next one of each | date |
 | Anytime | date ≤ today, or no date with start `anytime`, excluding to-dos in projects whose effective start is `someday` | by area and project |
 | Someday | projects and loose to-dos with no date and start `someday` | position |
 | Logbook | completed or canceled to-dos and projects, plus the contents of completed projects and archived headings, not deleted or trashed | `status.at`, newest first |
@@ -537,8 +545,8 @@ Some items are in fewer lists than a reader might expect:
 
 A **template** is a to-do or project with a `repeat` register. Templates are never listed. Upcoming shows their future occurrences, and each occurrence becomes an **instance** when it comes due.
 
-- **Rule.** `repeat.rule` is an RFC 5545 RRULE value limited to `FREQ`, `INTERVAL`, `BYDAY` (with ordinals such as `2TU` or `-1FR`), `BYMONTHDAY` (`-1` is the last day), `BYMONTH`, `BYSETPOS`, `COUNT` and date-form `UNTIL`. That covers repeats every N days, weeks, months or years, on chosen weekdays, on the nth or last weekday of a month, and on the last day of a month. RRULE libraries exist for every target language.
-- **Modes.** In `schedule` mode, occurrences follow the rule from `anchor`. In `afterCompletion` mode, the first occurrence is `anchor`, and each later one is FREQ × INTERVAL after the local date the previous instance was completed.
+- **Rule.** `repeat.rule` is an RFC 5545 RRULE value limited to `FREQ`, `INTERVAL`, `BYDAY` (with ordinals such as `2TU` or `-1FR`), `BYMONTHDAY` (`-1` is the last day), `BYMONTH`, `BYSETPOS`, `COUNT` and date-form `UNTIL`. That covers repeats every N days, weeks, months or years, on chosen weekdays, on the nth or last weekday of a month, and on the last day of a month. RRULE libraries exist for every target language. Weeks start on Monday. A template whose rule a client can't follow has no occurrences in that client.
+- **Modes.** In `schedule` mode, occurrences follow the rule from `anchor`. In `afterCompletion` mode, the first occurrence is `anchor`, and each later one is FREQ × INTERVAL after the local date the previous instance was completed or canceled, or after its own date if it was closed early. A month after 31 January is the last day of February. A deleted instance counts as closed at `deleted.at`. One that is open holds up the next, even in the trash.
 - **Materializing.** On or after occurrence date D (viewer's local date), any client with write access that finds no instance for D creates it:
   - id `{templateId}-{YYYYMMDD}`;
   - `title`, `notes`, `tags`, `placement` and `assignees` copied from the template;
@@ -547,9 +555,9 @@ A **template** is a to-do or project with a `repeat` register. Templates are nev
   - each template checklist item copied as `{itemId}-{YYYYMMDD}`, open;
   - nothing else, including extensions (§4.10).
 
-  Write it all in one `applyWrites`. Because ids are deterministic, two clients materializing the same occurrence produce overlays of the same objects, which merge. A client SHOULD only materialize the most recent due occurrence that has no instance, so that a week with no client running doesn't produce a pile of stale instances. Paused templates produce nothing.
+  Write it all in one `applyWrites`. Because ids are deterministic, two clients materializing the same occurrence produce overlays of the same objects, which merge. The registers' clocks have the time 00:00 UTC on the day before D, which is before D begins in any time zone. With the current time, a client that had been offline could materialize an occurrence late and undo edits already made to it. A client SHOULD only materialize the most recent due occurrence that has no instance, so that a week with no client running doesn't produce a pile of stale instances. Paused templates produce nothing.
 - **Editing.** Editing an instance never changes the template. Editing the template only affects instances materialized afterwards.
-- **Personal settings.** A plan on a template (reminder, personal tags) applies to each instance that has no plan of its own.
+- **Personal settings.** The `reminder` and `tags` of a plan on a template apply to each instance, register by register, unless the instance's own plan has ever set that register. Clearing a reminder on one instance turns it off for that one only.
 
 ## 8. Sync engine
 
@@ -785,6 +793,7 @@ Each has a working answer in the draft. All are open to change.
 11. **Shared Today ordering.** Today order is personal. Should a shared project's own order be the default when you have no `todayPosition`? *Draft: date, then position.*
 12. **Where extensions live.** The draft gives each record an `ext` property, declared in attodo's own lexicons, so apps never add undeclared fields to attodo's records. The alternative is a generic `at.todos.extension` collection in both space types, with one record per object and app. That would keep app data out of core records, but it adds a record type to sync and merge, and it loses the register machinery (adoption, moves, preservation) that `ext` entries get for free. *Draft: `ext` (§4.10).*
 13. **Joining new lists automatically.** When a group gets a new list you can read, should apps join it straight away or ask first? *Draft: show it as available and ask (§3.3).*
+14. **Repeating projects.** Materializing a project copies the project's own registers but not its headings and to-dos, so each instance starts empty. Its template's to-dos aren't templates themselves, so they still show in the lists. Copying the contents with derived ids, as for checklists, and hiding what's inside a template would fix both. *Draft: as §7 says.*
 
 ## Changes from draft 0
 
@@ -805,6 +814,8 @@ The first five change which value wins or which values are valid. An app on draf
 11. **Only the space host can take a space away, and being removed only unlists the user** (§3.3, §8.7).
 12. **Views** (§6.2, §6.4): relevance applies to Logbook and Trash; shared projects are relevant unless `include` is `none`; someday to-dos inside areas and projects, and the children of trashed projects, show only inside their parent.
 13. **Clocks** (§5.2, §11): a register whose clock can't be exceeded is reported, not written, and removing the member who froze it frees it.
+14. **Moves** (§5.6): tombstones wait for the copies, and what happens to ids, tags, schedules and repeat instances is pinned down.
+15. **Repeats** (§7): the clocks of materialized instances, the first day of the week, when the next `afterCompletion` occurrence comes, and how a template's plan applies to its instances.
 
 ## References
 

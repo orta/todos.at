@@ -196,6 +196,9 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
         this.emit('change')
       }
       this.status.lastSyncMs = Date.now()
+      // Repeating to-dos that came due (§7), after hearing of any that
+      // another device made.
+      if (this.device.materializeRepeats(this.today(), this.nowMicros()).length) this.edited()
     } finally {
       this.status.syncing = false
       this.status.pending = this.device.pending()

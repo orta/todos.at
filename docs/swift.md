@@ -245,6 +245,11 @@ final class Sync {
             }
             revision += 1
         }
+        // Repeating to-dos that came due.
+        if let made = try? device.materializeRepeats(today: localDate()), !made.isEmpty {
+            revision += 1
+            again = true // send them
+        }
         save()
     }
 
@@ -320,7 +325,27 @@ sync.edit { device in
 
 `addTodo`'s `when` is `.inbox`, `.today`, `.evening`, `.tomorrow`, `.anytime` or `.someday`. A shared list has no inbox, so there `.inbox` means `.anytime`. `device.spaceList(space)` is a shared list's own list, and `device.pending()` counts the changes that haven't reached a host, which is worth showing while offline.
 
-When the engine refuses an edit, it throws an `AttodoError` named `EditFailure`. Its `code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue` or `UnknownSpace`.
+When the engine refuses an edit, it throws an `AttodoError` named `EditFailure`. Its `code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `UnknownSpace`, `Template` (a repeat still to come can't be completed or scheduled) or `Unsent` (`removeSpace` would lose changes).
+
+`create`, `set` and `setPlan` reach the rest of the data model ([SPEC §4](../SPEC.md#4-data-model)): areas, projects, headings, checklists, tags, and your app's own data in extensions, as `ext:` and an NSID under a domain you control.
+
+```swift
+sync.edit { device in
+    let personal = try device.personalSpace()!
+    let trip = try device.create(.project, in: personal, ["title": "Trip"])
+    let pack = try device.create(.item, in: personal, ["title": "Pack", "placement": ["project": .string(trip.id)]])
+    try device.create(.checklistItem, in: personal, ["title": "Socks", "placement": ["item": .string(pack.id)]])
+    try device.set("deadline", of: pack, to: "2026-12-24") // nil clears it
+    try device.setPlan("reminder", for: .object(pack), to: ["time": "08:00"]) // only the user sees it
+    try device.create(.item, in: personal, [
+        "title": "Bins out",
+        "repeat": ["rule": "FREQ=WEEKLY;BYDAY=MO", "anchor": .string(localDate())],
+    ])
+    try device.move(trip, to: sharedSpace) // shares the project, with everything in it
+}
+```
+
+`object`, `objects`, `checklist` and `plan` read it back. `reorder` and `reorderToday` take the order a SwiftUI `onMove` leaves. [The overview](README.md#what-a-device-can-do) lists every method, and what holds for all of them.
 
 Recompute "today" when the date changes: SwiftUI's `TimelineView`, or `.NSCalendarDayChanged`, can tell you.
 

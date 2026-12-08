@@ -136,9 +136,13 @@ fn noop_waker() -> Waker {
     unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
 }
 
+pub(crate) fn syncing() -> Failure {
+    Failure::new("InvalidState", "Syncing", "a sync of this device is already running")
+}
+
 pub(crate) fn start(inner: &mut Inner, space: &str, now_micros: u64) -> Outcome {
     if inner.sync.is_some() {
-        return Err(Failure::new("InvalidState", "Syncing", "a sync of this device is already running"));
+        return Err(syncing());
     }
     let space = json::space(space).map_err(Failure::argument)?;
     let engine = inner.engine.clone();

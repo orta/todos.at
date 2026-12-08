@@ -51,6 +51,19 @@ async function controller(net: SimNetwork, did: string, extra: Partial<Controlle
 const titles = (c: Controller, list: keyof ReturnType<Controller['lists']>) => c.rows(c.lists()[list]).map((r) => r.title)
 
 describe('controller', () => {
+  it('makes repeating to-dos when they come due, and sends them', async () => {
+    const net = network()
+    const a = await controller(net, ALICE)
+    await a.sync()
+    a.device.create(personal(ALICE), 'at.todos.item', { title: 'bins', repeat: { rule: 'FREQ=WEEKLY', anchor: TODAY } }, Date.now() * 1000)
+    await a.sync()
+    expect(titles(a, 'today')).toEqual(['bins'])
+    expect(a.rows(a.lists().upcoming)).toMatchObject([{ title: 'bins', date: '2026-12-13', repeats: true }])
+    expect(a.status.pending).toBe(1)
+    await a.sync()
+    expect(a.status.pending).toBe(0)
+  })
+
   it('keeps personal to-dos private and shares shared ones', async () => {
     const net = network()
     const a = await controller(net, ALICE)

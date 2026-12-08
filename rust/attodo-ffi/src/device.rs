@@ -1,15 +1,12 @@
-//! A device behind its lock, and its methods: the npm package's `Device`,
-//! called by name with a JSON object of arguments.
+//! A device behind its lock. Its methods are [`attodo_json::call`]'s.
 
-use crate::args::Args;
 use crate::pump::{self, Running};
 use crate::{answer, lock, text, Failure, Outcome};
-use attodo_json as json;
-use attodo_sync::device::{Device, EditError};
+use attodo_json::{self as json, CallError};
+use attodo_sync::device::Device;
 use attodo_sync::tid::Tid;
-use attodo_sync::todos::new_id;
-use serde_json::{json as j, Value as J};
-use std::cell::{Ref, RefCell, RefMut};
+use serde_json::Value as J;
+use std::cell::RefCell;
 use std::ffi::c_char;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -33,10 +30,6 @@ pub(crate) struct Inner {
 // threads touch one at once, and the lock orders the threads that do in
 // turn. None leaves `Inner`, and the engine keeps nothing thread-local.
 unsafe impl Send for Inner {}
-
-fn edit_failure(e: EditError) -> Failure {
-    Failure::new("EditFailure", e.name(), e.to_string())
-}
 
 /// Makes a device with `make`, and hands it to C through `out`.
 ///
@@ -114,92 +107,16 @@ fn busy() -> Failure {
 }
 
 impl Inner {
-    fn read(&self) -> Result<Ref<'_, Device>, Failure> {
-        self.engine.try_borrow().map_err(|_| busy())
-    }
-
-    fn write(&self) -> Result<RefMut<'_, Device>, Failure> {
-        self.engine.try_borrow_mut().map_err(|_| busy())
-    }
-
-    /// An edit: the engine's answer, or why it refused.
-    fn edit<T>(&self, f: impl FnOnce(&mut Device) -> Result<T, EditError>) -> Result<T, Failure> {
-        f(&mut *self.write()?).map_err(edit_failure)
-    }
-
     fn call(&mut self, method: &str, args: &J) -> Outcome {
-        let a = Args::of(args)?;
-        Ok(match method {
-            "me" => J::String(self.read()?.me().to_owned()),
-            "clockId" => j!(self.read()?.clock_id),
-            "syncing" => J::Bool(self.sync.is_some()),
-            "toJson" => self.read()?.to_json(),
-            "addSpace" => {
-                let (space, kind) = (a.space("space")?, json::space_kind(a.str("kind")?).map_err(Failure::argument)?);
-                self.write()?.add_space(&space, kind);
-                J::Null
-            }
-            "personalSpace" => self.read()?.personal_space().map_or(J::Null, |s| J::String(s.to_string())),
-            "spaces" => J::Array(self.read()?.spaces().iter().map(json::space_info_json).collect()),
-            "spaceTitle" => {
-                let space = a.space("space")?;
-                J::String(self.read()?.space_title(&space))
-            }
-            "pending" => j!(self.read()?.pending()),
-            "lists" => {
-                let today = a.date("today")?;
-                json::lists_json(&self.read()?.lists(today))
-            }
-            "spaceList" => {
-                let space = a.space("space")?;
-                json::listed_all_json(&self.read()?.space_list(&space))
-            }
-            "rows" => {
-                let listed = json::listed(a.field("listed")?).map_err(Failure::argument)?;
-                let today = a.date("today")?;
-                J::Array(self.read()?.rows(&listed, today).iter().map(json::row_json).collect())
-            }
-            "addTodo" => {
-                let (space, title, when, today, now) = (a.space("space")?, a.str("title")?, a.when("when")?, a.date("today")?, a.micros("nowMicros")?);
-                let mut last = self.last_id;
-                let made = self.edit(|d| {
-                    let id = new_id(&mut last, now, d.clock_id)?;
-                    d.add_todo(&space, &id, title, when, today, now)
-                });
-                self.last_id = last;
-                json::object_ref_json(&made?)
-            }
-            "setTitle" => {
-                let (o, title, now) = (a.object("object")?, a.str("title")?, a.micros("nowMicros")?);
-                self.edit(|d| d.set_title(&o, title, now))?;
-                J::Null
-            }
-            "setNotes" => {
-                let (o, notes, now) = (a.object("object")?, a.str("notes")?, a.micros("nowMicros")?);
-                self.edit(|d| d.set_notes(&o, notes, now))?;
-                J::Null
-            }
-            "toggleDone" => {
-                let (o, now) = (a.object("object")?, a.micros("nowMicros")?);
-                self.edit(|d| d.toggle_done(&o, now))?;
-                J::Null
-            }
-            "schedule" => {
-                let (o, when, today, now) = (a.object("object")?, a.when("when")?, a.date("today")?, a.micros("nowMicros")?);
-                self.edit(|d| d.schedule(&o, when, today, now))?;
-                J::Null
-            }
-            "trash" => {
-                let (o, trashed, now) = (a.object("object")?, a.bool("trashed")?, a.micros("nowMicros")?);
-                self.edit(|d| d.trash(&o, trashed, now))?;
-                J::Null
-            }
-            "deleteForever" => {
-                let (o, now) = (a.object("object")?, a.micros("nowMicros")?);
-                self.edit(|d| d.delete_forever(&o, now))?;
-                J::Null
-            }
-            _ => return Err(Failure::argument(format!("no such method: {method}"))),
+        match method {
+            "syncing" => return Ok(J::Bool(self.sync.is_some())),
+            "removeSpace" if self.sync.is_some() => return Err(pump::syncing()),
+            _ => {}
+        }
+        let mut d = self.engine.try_borrow_mut().map_err(|_| busy())?;
+        json::call(&mut d, &mut self.last_id, method, args).map_err(|e| match e {
+            CallError::Argument(m) => Failure::argument(m),
+            CallError::Edit(e) => Failure::new("EditFailure", e.name(), e.to_string()),
         })
     }
 }

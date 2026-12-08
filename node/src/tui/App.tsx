@@ -59,6 +59,8 @@ function errorText(e: unknown): string {
         return 'That value is not allowed here.'
       case 'Deleted':
         return 'That was deleted on another device.'
+      case 'Template':
+        return 'That is a repeat still to come: you can do it once it is due.'
       default:
         return e.message
     }
@@ -85,7 +87,7 @@ function dayLabel(date: string, today: string, tomorrow: string, yesterday: stri
 function RowLine({ row, selected, width, days }: { row: Row; selected: boolean; width: number; days: [string, string, string] }) {
   const done = row.state === 'completed'
   const canceled = row.state === 'canceled'
-  const box = row.object.collection === 'at.todos.project' ? (done ? '◉' : '◎') : done ? '✔' : canceled ? '✕' : '○'
+  const box = row.repeats ? '↻' : row.object.collection === 'at.todos.project' ? (done ? '◉' : '◎') : done ? '✔' : canceled ? '✕' : '○'
   const label = (d: string) => dayLabel(d, ...days)
   const meta = [row.evening ? '☾' : '', row.date ? label(row.date) : '', row.deadline ? `⚑ ${label(row.deadline)}` : '', row.project ?? '', row.spaceTitle ? `[${row.spaceTitle}]` : '']
     .filter(Boolean)

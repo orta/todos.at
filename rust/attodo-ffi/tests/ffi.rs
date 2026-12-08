@@ -250,6 +250,85 @@ fn failures_are_named() {
     assert!(d.is_null());
 }
 
+/// Every method is in the header, and in each language's library.
+#[test]
+fn every_language_has_every_method() {
+    let methods: Vec<&str> = include_str!("../../attodo-json/src/calls.rs")
+        .lines()
+        .filter_map(|l| l.strip_prefix("        \"")?.split_once("\" =>"))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(methods.len() >= 40 && methods.contains(&"moveToSpace"), "{methods:?}");
+    let header = include_str!("../include/attodo.h");
+    let js = include_str!("../../attodo-wasm/src/lib.rs");
+    let swift = include_str!("../../../swift/Sources/Attodo/Device.swift");
+    let dotnet = include_str!("../../../dotnet/Attodo/Device.cs");
+    for m in methods {
+        assert!(header.contains(&format!(" *   {m} ")), "attodo.h: {m}");
+        // JavaScript's is the method's own name, plain or given.
+        assert!(js.contains(&format!("js_name = {m}")) || js.contains(&format!("pub fn {m}(")), "npm: {m}");
+        assert!(swift.contains(&format!("\"{m}\"")), "Swift: {m}");
+        assert!(dotnet.contains(&format!("\"{m}\"")), ".NET: {m}");
+    }
+}
+
+#[test]
+fn works_on_any_object() {
+    let net = Sim::new();
+    let (alice, bob) = (joined(ALICE), joined(BOB));
+    let p = personal(ALICE);
+    let make = |space: &str, collection: &str, fields: J| alice.ok("create", json!({ "space": space, "collection": collection, "fields": fields, "nowMicros": NOW }));
+    let trip = make(&p, "at.todos.project", json!({ "title": "Trip" }));
+    let pack = make(&p, "at.todos.item", json!({ "title": "Pack", "placement": { "project": trip["id"] } }));
+    let socks = make(&p, "at.todos.checklistItem", json!({ "title": "Socks", "placement": { "item": pack["id"] } }));
+    alice.ok("set", json!({ "object": pack, "register": "deadline", "value": TODAY, "nowMicros": NOW }));
+    alice.ok("setPlan", json!({ "subject": pack, "register": "reminder", "value": { "time": "08:00" }, "nowMicros": NOW }));
+    assert_eq!(alice.ok("plan", json!({ "subject": pack })), json!({ "reminder": { "time": "08:00" } }));
+    let info = alice.ok("object", json!({ "object": pack }));
+    assert_eq!((&info["place"], &info["active"]), (&json!({ "project": trip["id"] }), &json!(true)));
+    assert_eq!(alice.ok("checklist", json!({ "object": pack }))[0]["object"], socks);
+
+    let moved = alice.ok("moveToSpace", json!({ "object": trip, "space": SHARED, "nowMicros": NOW + 1 }));
+    assert_eq!(alice.ok("object", json!({ "object": trip })), J::Null);
+    assert_eq!(alice.ok("movedTo", json!({ "object": trip })), moved);
+    for space in [SHARED, &p] {
+        net.sync(&alice, ALICE, space);
+    }
+    assert_eq!(alice.ok("pending", J::Null), 0);
+    net.sync(&bob, BOB, SHARED);
+    assert_eq!(bob.row_titles(&bob.ok("spaceList", json!({ "space": SHARED }))), ["Trip", "Pack"]);
+
+    let item = |id: &J| json!({ "space": SHARED, "collection": "at.todos.item", "id": id });
+    bob.ok("setState", json!({ "object": moved, "state": "completed", "nowMicros": NOW + 2 }));
+    let rows = bob.ok("rows", json!({ "listed": [{ "object": item(&pack["id"]) }], "today": TODAY }));
+    assert_eq!((&rows[0]["state"], &rows[0]["project"]), (&json!("completed"), &json!("Trip")));
+
+    // Repeats, with the offset from UTC that decides "after completion".
+    let repeat = json!({ "rule": "FREQ=DAILY", "anchor": TODAY, "mode": "afterCompletion" });
+    let water = make(&p, "at.todos.item", json!({ "title": "Water", "repeat": repeat }));
+    let made = alice.ok("materializeRepeats", json!({ "today": TODAY, "nowMicros": NOW, "utcOffsetMinutes": 60 }));
+    assert_eq!(alice.titles("today"), ["Pack", "Water"]);
+    assert_eq!(failure(alice.call("toggleDone", json!({ "object": water, "nowMicros": NOW }))).1, "Template");
+    // 2026-12-06T23:30Z is the 7th an hour east.
+    alice.ok("toggleDone", json!({ "object": made[0], "nowMicros": 1_796_599_800_000_000u64 }));
+    assert_eq!(alice.ok("occurrences", json!({ "object": water, "after": TODAY, "limit": 5 })), json!(["2026-12-08"]));
+    assert_eq!(alice.ok("occurrences", json!({ "object": water, "after": TODAY, "limit": 5, "utcOffsetMinutes": 0 })), json!(["2026-12-07"]));
+    assert_eq!(failure(alice.call("lists", json!({ "today": TODAY, "utcOffsetMinutes": 99999 }))).0, "InvalidArgument");
+
+    assert_eq!(alice.ok("positionBetween", json!({ "before": "a0", "after": "a1" })), "a0V");
+    assert_eq!(failure(alice.call("positionBetween", json!({ "before": "a1", "after": "a0" }))).1, "InvalidValue");
+
+    // A space isn't removed under a sync, or with changes unsent.
+    alice.ok("joinList", json!({ "space": SHARED, "nowMicros": NOW }));
+    let remove = |discard: bool| alice.call("removeSpace", json!({ "space": SHARED, "discard": discard }));
+    assert_eq!(failure(remove(false)), ("EditFailure".into(), "Unsent".into()));
+    value(alice.start(SHARED));
+    assert_eq!(failure(remove(true)), ("InvalidState".into(), "Syncing".into()));
+    unsafe { attodo_sync_cancel(alice.0) };
+    value(remove(true));
+    assert_eq!(alice.ok("spaces", J::Null).as_array().unwrap().len(), 1);
+}
+
 #[test]
 fn reports_its_version() {
     let v = unsafe { CStr::from_ptr(attodo_version()) }.to_str().unwrap();

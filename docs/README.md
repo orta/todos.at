@@ -30,6 +30,7 @@ Each app also needs a transport: the code that carries the engine's requests to 
 | Batches writes, stays within the write budget and handles refused writes ([§8.5](../SPEC.md#85-push), [§8.6](../SPEC.md#86-write-budget)) | Decides when to sync ([§8.8](../SPEC.md#88-when-to-sync)) |
 | Notices lost access and removed members, and adopts their edits ([§5.7](../SPEC.md#57-adoption)) | Saves the device between runs |
 | Builds the lists: Inbox, Today, Upcoming, Anytime, Someday, Logbook and Trash ([§6](../SPEC.md#6-views)) | Shows the lists, and turns the user's actions into edits |
+| Works out repeats, and makes the to-dos that came due ([§7](../SPEC.md#7-repeating-to-dos)) | Asks it to, after each sync round |
 | Saves and loads itself as JSON | Tells the user about problems the engine reports |
 
 ## The shape of every app
@@ -41,19 +42,43 @@ Whatever the language, an app does the same few things:
 3. **Find the spaces.** On each sync round, list the user's personal space (and create it if there isn't one) and the shared lists they've joined, and add any new ones to the device. If that fails because the app is offline, sync the spaces the device already knows.
 4. **Sync on a rhythm.** Sync when the app opens, when it comes to the front, every 30 seconds or so while it's in front, a second or two after the user's last edit, and when it goes to the background. Sync one space at a time, and run one sync of a device at a time.
 5. **Edit at once.** Edits apply to the device immediately, offline too, and go to the hosts with the next sync. Show them right away. Edits also work while a sync is waiting on the network.
-6. **Read the lists.** Ask for the lists on the user's local date ("today" is the viewer's date, [§4.2](../SPEC.md#42-value-types)), then for the rows of the one on screen. Each row has what a list shows: title, notes, state, date, deadline, project, and for shared to-dos the list's title.
-7. **Report problems.** A sync that can't reach a space at all fails with a named error, such as `Transport:Network` or `AccessLost:SpaceDeleted`. Smaller problems come back in the sync's report: a member's repo that couldn't be read, writes the host refused (with the to-do's title), or a flush stopped by the rate limit. None of them need handling beyond telling the user. The engine retries on its own.
+6. **Read the lists.** Ask for the lists on the user's local date ("today" is the viewer's date, [§4.2](../SPEC.md#42-value-types)), then for the rows of the one on screen. Each row has what a list shows: title, notes, state, date, deadline, project, area, tags, assignees, reminder, and for shared to-dos the list's title.
+7. **Make repeats.** After each sync round, call `materializeRepeats` with the user's local date. If it made anything, save, show and send it as you would an edit. After the round, because another of the user's devices may have made them already.
+8. **Report problems.** A sync that can't reach a space at all fails with a named error, such as `Transport:Network` or `AccessLost:SpaceDeleted`. Smaller problems come back in the sync's report: a member's repo that couldn't be read, writes the host refused (with the to-do's title), or a flush stopped by the rate limit. None of them need handling beyond telling the user. The engine retries on its own.
 
 Times are epoch microseconds. Dates are `YYYY-MM-DD`. Spaces are space references: `at:space/<authority DID>/<space type>/<key>`.
 
-## What the engine doesn't do yet
+## What a device can do
 
-The engine implements merging, syncing and the views. Apps built on it today can add, edit, complete, schedule, trash and delete to-dos, in the personal space and in shared lists. Some of the spec isn't covered yet:
+Every language has the same methods. They're listed here under their JavaScript names. Rust, Swift and C# follow their own conventions (`set_state`, `setState(_:to:)`, `SetState`), and C passes the name and a JSON object to `attodo_device_call`.
 
-- **Repeating to-dos** ([§7](../SPEC.md#7-repeating-to-dos)). The engine doesn't materialize repeat instances. Templates are left out of the lists, as the spec says.
-- **Areas, projects, headings, checklists and tags.** The views read all of them: a to-do in a completed project isn't in Today, and a row shows its project's title. But the npm and C APIs only create and edit to-dos. The Rust crate's lower-level `Device::create`, `set` and `delete` work on any object.
-- **Plans beyond scheduling.** Scheduling a shared to-do writes the user's plan for it ([§4.9](../SPEC.md#49-plan-attodosplan-personal-space-only)). Reminders, Today order and personal tags have no API yet, except the Rust crate's `Device::set_plan`.
-- **Groups.** Finding lists through the user's groups, accepting invitations, asking to join, and creating shared spaces ([§3.2](../SPEC.md#32-sharing-with-a-group), [§3.3](../SPEC.md#33-finding-joining-and-leaving)) are the app's job, done with atproto calls of its own. The terminal app only finds the shared lists the user has already joined, through `listSpaces`. Joining a list writes a `join` record: the Rust crate has `Device::join_list`, and the npm and C APIs don't have it yet.
+| | |
+| --- | --- |
+| **Spaces** | `addSpace`, `removeSpace`, `spaces`, `personalSpace`, `spaceTitle`; `joinList` and `leaveList` add a shared list to all the user's apps and take it away again ([§3.3](../SPEC.md#33-finding-joining-and-leaving)) |
+| **Reading** | `lists`, `spaceList` and `rows` for lists; `object`, `objects`, `checklist` and `plan` for anything in the data model ([§4](../SPEC.md#4-data-model)); `movedTo` to follow a link to something that moved |
+| **To-dos** | `addTodo`, `setTitle`, `setNotes`, `toggleDone`, `setState`, `schedule`, `trash`, `deleteForever` |
+| **Everything else** | `create` and `set` for areas, projects, headings, checklists and tags, every register, and your app's own data in extensions ([§4.10](../SPEC.md#410-app-extensions)); `setPlan` and `clearPlan` for what only the user sees ([§4.9](../SPEC.md#49-plan-attodosplan-personal-space-only)), such as reminders and personal tags |
+| **Order** | `reorder` for a list, an area or a project; `reorderToday` for the user's Today; `positionBetween` to work out one position yourself |
+| **Moving** | `moveToSpace` moves an area, project or to-do to another space with everything in it ([§5.6](../SPEC.md#56-trash-delete-and-move)) |
+| **Repeats** | `materializeRepeats` makes the to-dos that came due ([§7](../SPEC.md#7-repeating-to-dos)); `occurrences` gives a template's coming dates |
+| **Syncing** | one sync of one space; `pending`, `rejected` and `dismissRejected` for changes that haven't been saved to a host; `adoptNow` to keep a departed member's edits without waiting |
+
+A few things hold in every language:
+
+- **A register is replaced whole.** To move a to-do to another project, set all of `placement`. To change its order, use `reorder`.
+- **Shared or private.** `set` changes the object, which every member of a shared list sees. `setPlan` changes the user's own layer over it. `schedule` picks the right one: in a shared list, it changes only the user's own Today.
+- **Closing a project** with `setState` or `toggleDone` closes its open to-dos too. Opening it again leaves them closed.
+- **Templates aren't to-dos.** Upcoming has each repeating to-do once, with its next date and `repeats` set on its row. It can be edited, trashed or deleted, but completing or scheduling it is refused, with the code `Template`.
+- **A move takes a moment for everyone else.** This device shows it at once. The others see the originals until every copy has been sent.
+- **The time zone** matters only to repeats that count from when the last one was done. It's the system's unless you pass another. In Rust and C you always pass it.
+
+## What's left to you
+
+- **Groups.** Finding lists through the user's groups, accepting invitations, asking to join, and creating shared spaces ([§3.2](../SPEC.md#32-sharing-with-a-group), [§3.3](../SPEC.md#33-finding-joining-and-leaving)) are atproto calls your app makes itself. The terminal app only finds the shared lists the user has already joined, through `listSpaces`.
+- **Signing in and the transport,** in Rust, C# and C. JavaScript and Swift have libraries for both.
+- **Firing reminders.** The engine stores them and gives them on each row. Your app sets the alarm.
+
+A repeating project's instances start empty, because the spec doesn't yet copy what's in the project ([§12](../SPEC.md#12-open-questions), question 14).
 
 ## Where to look
 

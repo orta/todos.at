@@ -11,7 +11,7 @@ WebAssembly.
 | [`attodo-sync`](attodo-sync) | [crates.io](https://crates.io/crates/attodo-sync) `attodo-sync` | The engine. No I/O: hosts are reached through a `Transport` trait, and `sim` implements one in memory with the reference PDS's semantics. |
 | [`attodo-wasm`](attodo-wasm) | [npm](https://www.npmjs.com/package/attodo-sync) `attodo-sync` | The engine for JavaScript, through wasm-bindgen: a `Device` class, a `Transport` interface for apps to implement, and the simulated network. Everything crosses as plain JSON ([`attodo-json`](attodo-json)). The npm package is in [`attodo-wasm/npm`](attodo-wasm/npm). |
 | [`attodo-ffi`](attodo-ffi) | — (built from source for now) | The engine as a C library, `libattodo`, for Swift, C#, GTK and anything else that can call C: the npm package's API in JSON, and a sync loop the app drives. Header: [`attodo-ffi/include/attodo.h`](attodo-ffi/include/attodo.h). |
-| [`attodo-json`](attodo-json) | — | The JSON shapes the WebAssembly build and the C library share, and their boundary tests. |
+| [`attodo-json`](attodo-json) | — | What the WebAssembly build and the C library share: every `Device` method by name, the JSON shapes, and their boundary tests. |
 | [`attodo-model`](attodo-model) | — | Exhaustive model checking of the engine with Stateright. |
 
 [`../node`](../node) is a terminal app on the npm package. [`../docs`](../docs) has guides for building apps on the engine in JavaScript, Rust, Swift, C# and GTK.
@@ -37,7 +37,10 @@ those changes), and where it still differs from draft 1.
 | `device` | §5.4, §8.4–8.6 | one device: edits, the write budget, and blocking wrappers for syncing |
 | `sync` | §8.4–8.6 | pull, flush and sync, as async functions that hold the device only between awaits |
 | `views` | §5.8, §6 | repair rules and lists |
-| `todos` | §6.1 | to-dos as apps use them: add, complete, schedule, trash, and the rows a list shows |
+| `repeat` | §7 | the dates a repeat rule gives, and which occurrence is due |
+| `moves` | §5.6 | moving objects to another space |
+| `position` | §4.2 | positions between others, and as few new ones as an order needs |
+| `todos` | §6.1, §7 | to-dos as apps use them: add, complete, schedule, reorder, trash, make repeats, and the rows a list shows |
 | `persist` | | a device as JSON, between runs |
 | `transport`, `sim` | §8.2 | the host interface, and an in-memory host |
 

@@ -7,7 +7,8 @@ This crate is the one engine every attodo app uses: natively from Rust, and from
 - merging (SPEC §5): overlays with per-register clocks, the user's high-water copies, tombstones, adopting a departed member's edits;
 - syncing (§8): pulling every writer's op log and verifying it against their repo's commit, flushing the user's changes, rate limits, refused writes, lost access;
 - the lists (§6): Inbox, Today, Upcoming, Anytime, Someday, Logbook and Trash, with each user's private plans;
-- to-dos as apps use them (`todos`): adding, completing, scheduling, trashing;
+- to-dos as apps use them (`todos`): adding, completing, scheduling, ordering, trashing;
+- repeating to-dos (§7), and moving things between spaces (§5.6);
 - saving a device between runs (`persist`).
 
 It does no I/O. Hosts are reached through the `Transport` trait, which an app implements over its atproto client (routing, OAuth, space credentials). `sim` implements it in memory, as the reference PDS behaves.

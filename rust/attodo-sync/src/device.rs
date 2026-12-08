@@ -15,6 +15,7 @@ use crate::overlay::{Entry, RegisterName};
 use crate::own;
 use crate::plan::Subject;
 use crate::pull::PullError;
+use crate::repeat::Repeat;
 use crate::replica::{Access, Own, OwnState, RecordPath, Rejected, Replica, RepoUpdate, SpaceKind, WriterStatus};
 use crate::schema::{self, Collection};
 use crate::syntax::{is_valid_nsid, is_valid_record_key, SpaceRef};
@@ -141,6 +142,10 @@ pub enum EditError {
     ReadOnly,
     /// `plan.schedule` is not allowed for objects in the personal space (§4.9).
     PersonalSchedule,
+    /// A repeat template isn't done or scheduled itself (§7).
+    Template,
+    /// The space has changes that were never sent.
+    Unsent,
     /// A register's clock is at the top of the TID range (VERIFICATION.md).
     ClockExhausted,
     /// The record would be too large to write (§8.6).
@@ -173,6 +178,8 @@ impl EditError {
             EditError::Deleted => "Deleted",
             EditError::ReadOnly => "ReadOnly",
             EditError::PersonalSchedule => "PersonalSchedule",
+            EditError::Template => "Template",
+            EditError::Unsent => "Unsent",
             EditError::ClockExhausted => "ClockExhausted",
             EditError::TooLarge => "TooLarge",
         }
@@ -270,6 +277,10 @@ pub struct Device {
     pub clock_id: u16,
     pub config: Config,
     pub budget: Budget,
+    /// The user's offset from UTC, east positive. A to-do that repeats
+    /// after it's completed counts from the local date it was (§7). It's the
+    /// app's to set, and isn't saved.
+    pub utc_offset_minutes: i32,
     pub(crate) rng: u64,
 }
 
@@ -290,7 +301,14 @@ pub(crate) fn jitter(rng: &mut u64, max_delay_ms: i64) -> i64 {
 
 impl Device {
     pub fn new(me: &str, clock_id: u16, seed: u64) -> Device {
-        Device { replica: Replica::new(me), clock_id: clock_id % 1024, config: Config::default(), budget: Budget::default(), rng: seed }
+        Device {
+            replica: Replica::new(me),
+            clock_id: clock_id % 1024,
+            config: Config::default(),
+            budget: Budget::default(),
+            utc_offset_minutes: 0,
+            rng: seed,
+        }
     }
 
     pub fn me(&self) -> &str {
@@ -299,6 +317,21 @@ impl Device {
 
     pub fn add_space(&mut self, space: &SpaceRef, kind: SpaceKind) {
         self.replica.add_space(space.clone(), kind);
+    }
+
+    /// Stops syncing a space and forgets its records, once the user has left
+    /// it, say. Refused while it has changes that were never sent, unless
+    /// `discard`: to-dos on their way in from another space then stay there.
+    pub fn remove_space(&mut self, space: &SpaceRef, discard: bool) -> Result<(), EditError> {
+        let unsent = self.replica.space(space).ok_or(EditError::UnknownSpace)?.dirty_paths(self.me());
+        if !unsent.is_empty() && !discard {
+            return Err(EditError::Unsent);
+        }
+        for path in &unsent {
+            self.undo_move(space, path);
+        }
+        self.replica.spaces.remove(space);
+        Ok(())
     }
 
     pub fn personal_space(&self) -> Option<&SpaceRef> {
@@ -319,7 +352,7 @@ impl Device {
 
     // ------------------------------------------------------------------ edits
 
-    fn check_writable(&self, space: &SpaceRef, c: Collection) -> Result<(), EditError> {
+    pub(crate) fn check_writable(&self, space: &SpaceRef, c: Collection) -> Result<(), EditError> {
         let s = self.replica.space(space).ok_or(EditError::UnknownSpace)?;
         if s.access != Access::ReadWrite {
             return Err(EditError::ReadOnly);
@@ -330,7 +363,7 @@ impl Device {
         Ok(())
     }
 
-    fn validate(c: Collection, name: &RegisterName, value: &Option<Value>) -> Result<(), EditError> {
+    pub(crate) fn validate(c: Collection, name: &RegisterName, value: &Option<Value>) -> Result<(), EditError> {
         match name {
             RegisterName::Core(n) => {
                 if c.is_reserved(n) {
@@ -339,6 +372,9 @@ impl Device {
                 if let Some(v) = value {
                     if !schema::validate_register(c, n, v) {
                         return Err(EditError::InvalidValue(format!("invalid {n}")));
+                    }
+                    if n == "repeat" && c.registers().contains(&"repeat") && !Repeat::is_known(v) {
+                        return Err(EditError::InvalidValue("unsupported repeat rule".into()));
                     }
                 }
             }
@@ -353,7 +389,7 @@ impl Device {
 
     /// Refuses an edit that would make the user's record too large to write:
     /// over 1 MiB of DRISL, or too big for one `applyWrites` body (§8.6).
-    fn check_size(&self, space: &SpaceRef, c: Collection, rkey: &str, record: &Value) -> Result<(), EditError> {
+    pub(crate) fn check_size(&self, space: &SpaceRef, c: Collection, rkey: &str, record: &Value) -> Result<(), EditError> {
         let s = self.replica.space(space).ok_or(EditError::UnknownSpace)?;
         let path = RecordPath::new(c.nsid(), rkey);
         let next = match s.own_record(self.me(), &path) {
@@ -368,7 +404,7 @@ impl Device {
         Ok(())
     }
 
-    fn fresh_entry(
+    pub(crate) fn fresh_entry(
         &self,
         space: &SpaceRef,
         c: Collection,
@@ -381,6 +417,23 @@ impl Device {
         let seen = s.seen_clock(self.me(), c, rkey, name);
         let clock = next_clock(seen, now_micros, self.clock_id).map_err(|_| EditError::ClockExhausted)?;
         Ok(Entry { clock, value })
+    }
+
+    /// Joins records into the user's as background work: all of them, or if
+    /// one is too large, none.
+    pub(crate) fn write_background(&mut self, space: &SpaceRef, records: &[(Collection, String, Value)]) -> Result<(), EditError> {
+        for (c, rkey, record) in records {
+            if !is_valid_record_key(rkey) {
+                return Err(EditError::InvalidRecordKey);
+            }
+            self.check_size(space, *c, rkey, record)?;
+        }
+        let me = self.me().to_owned();
+        let s = self.replica.space_mut(space).ok_or(EditError::UnknownSpace)?;
+        for (c, rkey, record) in records {
+            s.join_own(&me, *c, rkey, record, false);
+        }
+        Ok(())
     }
 
     /// Creates an object (§5.4): an overlay with `createdAt` and the initial
@@ -467,7 +520,7 @@ impl Device {
     pub fn set_plan(&mut self, subject: &Subject, name: &str, value: Option<Value>, now_micros: u64) -> Result<(), EditError> {
         let personal = self.personal_space().cloned().ok_or(EditError::UnknownSpace)?;
         self.check_writable(&personal, Collection::Plan)?;
-        if name == "schedule" && subject.space == personal && subject.object.is_some() {
+        if name == "schedule" && value.is_some() && subject.space == personal && subject.object.is_some() {
             return Err(EditError::PersonalSchedule);
         }
         let reg = if let Some(k) = name.strip_prefix("ext:") {
@@ -496,7 +549,7 @@ impl Device {
     /// in, and its old values must not come back (audit finding 13). Plans
     /// are deleted outright (§4.9), so this is the only way a fresh start
     /// survives that join, and other devices' copies of the old plan.
-    fn restart_deleted_plan(&mut self, personal: &SpaceRef, subject: &Subject, now_micros: u64) -> Result<(), EditError> {
+    pub(crate) fn restart_deleted_plan(&mut self, personal: &SpaceRef, subject: &Subject, now_micros: u64) -> Result<(), EditError> {
         let me = self.me().to_owned();
         let path = RecordPath::new(schema::PLAN, &subject.rkey());
         let s = self.replica.space(personal).ok_or(EditError::UnknownSpace)?;
@@ -520,7 +573,28 @@ impl Device {
         Ok(())
     }
 
-    /// Deletes the user's plan for `subject`, once the subject is gone.
+    /// Removes the user's plan for `subject` (§4.9): clears every register,
+    /// or once the subject is deleted, or its space is, deletes the record.
+    pub fn clear_plan(&mut self, subject: &Subject, now_micros: u64) -> Result<(), EditError> {
+        let Some(plan) = self.plan(subject) else { return Ok(()) };
+        let space = self.replica.space(&subject.space);
+        let gone = space.is_some_and(|s| matches!(&s.access, Access::Lost { reason, .. } if reason == "SpaceDeleted"))
+            || subject.object.as_ref().is_some_and(|(c, id)| self.object(&subject.space, *c, id).is_some_and(|m| m.is_deleted()));
+        if gone {
+            return self.delete_plan(subject);
+        }
+        for (name, _) in own::entries(Collection::Plan, &plan).into_iter().filter(|(_, e)| e.value.is_some()) {
+            let name = match name {
+                RegisterName::Core(n) => n,
+                RegisterName::Ext(k) => format!("ext:{k}"),
+            };
+            self.set_plan(subject, &name, None, now_micros)?;
+        }
+        Ok(())
+    }
+
+    /// Deletes the user's plan for `subject`, which must be gone: see
+    /// [`clear_plan`](Self::clear_plan), which checks.
     pub fn delete_plan(&mut self, subject: &Subject) -> Result<(), EditError> {
         let personal = self.personal_space().cloned().ok_or(EditError::UnknownSpace)?;
         let s = self.replica.space_mut(&personal).ok_or(EditError::UnknownSpace)?;
@@ -559,7 +633,8 @@ impl Device {
     pub(crate) fn apply_update(&mut self, space: &SpaceRef, did: &str, update: RepoUpdate) {
         let me = self.me().to_owned();
         let retain = self.config.retain_confirmed;
-        let s = self.replica.space_mut(space).expect("space");
+        // Removed while its answer was on the way.
+        let Some(s) = self.replica.space_mut(space) else { return };
         s.apply_repo_update(&me, did, update);
         if did == me && !retain {
             // Draft 0's outbox (SPEC §5.4): forget what the server has confirmed.
@@ -657,6 +732,7 @@ impl Device {
             return (Vec::new(), Vec::new());
         }
         let mut paths = s.dirty_paths(me);
+        self.hold_moves(s, &mut paths);
         paths.sort_by_key(|p| !s.own[p].user_edit);
         let mut writes = Vec::new();
         let mut oversized = Vec::new();
@@ -714,11 +790,18 @@ impl Device {
     /// The host refused `path` (§8.5): keep what the user wanted in
     /// `rejected`, and go back to the server's copy so the rest can sync.
     pub(crate) fn reject(&mut self, space: &SpaceRef, path: &RecordPath, error: String) {
-        let me = self.me().to_owned();
         let Some(s) = self.replica.space_mut(space) else { return };
         if let Some(own) = s.own.get(path) {
             s.rejected.insert(path.clone(), Rejected { state: own.state.clone(), error });
         }
+        self.revert_own(space, path);
+        self.undo_move(space, path);
+    }
+
+    /// Goes back to the server's copy of one of the user's records.
+    pub(crate) fn revert_own(&mut self, space: &SpaceRef, path: &RecordPath) {
+        let me = self.me().to_owned();
+        let Some(s) = self.replica.space_mut(space) else { return };
         match s.confirmed(&me, path).map(|r| r.value.clone()) {
             Some(v) if Collection::from_nsid(&path.collection).is_some_and(|c| c.is_object() || c == Collection::Plan) => {
                 s.own.insert(path.clone(), Own { state: OwnState::Record(v), user_edit: false });

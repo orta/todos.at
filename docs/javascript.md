@@ -145,6 +145,8 @@ export class Sync {
       }
       this.changed()
     }
+    // Repeating to-dos that came due. `localToday` is in section 6.
+    if (this.device.materializeRepeats(localToday(), Date.now() * 1000).length) this.edited()
     await this.save(this.device.toJson())
   }
 
@@ -202,7 +204,50 @@ sync.edited()
 
 `addTodo`'s `when` is `inbox`, `today`, `evening`, `tomorrow`, `anytime` or `someday`. A shared list has no inbox, so there `inbox` means `anytime`.
 
-When the engine refuses an edit, it throws an `Error` named `EditFailure`. Its `code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue` or `UnknownSpace`. `device.pending()` counts the changes that haven't reached a host, which is worth showing while offline.
+When the engine refuses an edit, it throws an `Error` named `EditFailure`. Its `code` says why: `ReadOnly` (the user lost access to that list), `Deleted`, `NotFound`, `TooLarge`, `InvalidValue`, `UnknownSpace`, `Template` (a repeat still to come can't be completed or scheduled) or `Unsent` (`removeSpace` would lose changes). `device.pending()` counts the changes that haven't reached a host, which is worth showing while offline.
+
+### Areas, projects, and your app's own data
+
+`create`, `set` and `setPlan` reach the rest of the data model ([SPEC §4](../SPEC.md#4-data-model)), and `object`, `objects`, `checklist` and `plan` read it back:
+
+```ts
+const personal = device.personalSpace()!
+const work = device.create(personal, 'at.todos.area', { title: 'Work' }, now)
+const ship = device.create(personal, 'at.todos.item', { title: 'Ship v2', placement: { area: work.id } }, now)
+device.set(ship, 'deadline', '2026-12-24', now)
+device.set(ship, 'deadline', undefined, now) // clears it
+for (const area of device.objects(personal, 'at.todos.area')) console.log(area.fields.title)
+```
+
+Data attodo has no field for goes in an extension ([SPEC §4.10](../SPEC.md#410-app-extensions)), named `ext:` and an NSID under a domain you control. `set` puts it on the to-do, for every member to see. `setPlan` puts it on the user's plan, which only they see. A planner's idea of how hard something is for *you* belongs there:
+
+```ts
+const EFFORT = 'com.example.planner.effort'
+device.setPlan(ship, `ext:${EFFORT}`, { points: 3 }, now)
+const effort = device.plan(ship).ext?.[EFFORT] // check it before using it: any of the user's apps can write it
+```
+
+- **A register is replaced whole.** To move a to-do to another project, set all of `placement`. To change its order, use `reorder`.
+- **Extensions don't change the lists.** Today is the same in every app. Build your own view over `device.plan(…)` instead.
+- **Numbers are integers.** atproto records can't hold fractions, so store 25 tenths, not 2.5.
+- **Mistakes throw a `TypeError`:** a register the lexicon doesn't declare, or a value that isn't atproto data. A well-formed call with a bad value, such as a deadline that isn't a date, throws an `EditFailure`.
+
+### Order, moves and repeats
+
+```ts
+const items = device.objects(personal, 'at.todos.item').filter((o) => o.place.area === work.id)
+device.reorder(items.map((o) => o.object).reverse(), now) // the area's own order
+device.reorderToday([ship], today, now) // the user's Today, which nobody else sees
+
+const shared = device.moveToSpace(work, sharedSpace, now) // the area, and everything in it
+device.movedTo(work) // follows an old link: the same as `shared`
+
+const repeat = { rule: 'FREQ=WEEKLY;BYDAY=MO', anchor: today }
+const bins = device.create(personal, 'at.todos.item', { title: 'Bins out', repeat }, now)
+device.occurrences(bins, today, 3) // the next three dates
+```
+
+The sync loop makes each one when it comes due. [The overview](README.md#what-a-device-can-do) lists every method, and what holds for all of them.
 
 ## 7. Test on the simulated network
 

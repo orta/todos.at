@@ -16,6 +16,12 @@ namespace Attodo;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ObjectRef))]
+[JsonSerializable(typeof(IReadOnlyList<ObjectRef>))]
+[JsonSerializable(typeof(ObjectInfo))]
+[JsonSerializable(typeof(IReadOnlyList<ObjectInfo>))]
+[JsonSerializable(typeof(PlanSubject))]
+[JsonSerializable(typeof(IReadOnlyList<RejectedWrite>))]
+[JsonSerializable(typeof(IReadOnlyList<DateOnly>))]
 [JsonSerializable(typeof(IReadOnlyList<Listed>))]
 [JsonSerializable(typeof(Lists))]
 [JsonSerializable(typeof(IReadOnlyList<Row>))]
