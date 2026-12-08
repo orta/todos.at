@@ -47,4 +47,4 @@ File.WriteAllText("device.json", device.ToJson());     // keep it: it holds unse
 
 Edits apply at once, offline too, and go with the next sync. `Device` is thread-safe, and you can edit it while `SyncAsync` waits on the network. A refused edit throws `EditFailureException`; a space that can't be synced at all throws `SyncFailureException`. Both carry the engine's `Code`.
 
-`ITransport` is where the network goes: five calls (`listWriters`, `listRepoOps`, `getRecord`, `getSnapshot`, `applyWrites`), routed to the right host with OAuth and space credentials. The engine verifies what comes back. See [the guide](../docs/csharp.md) and [`attodo-atproto`](../atproto/src/transport.ts), the JavaScript transport, for a complete one.
+`ITransport` is where the network goes: five calls (`listWriters`, `listRepoOps`, `getRecord`, `getSnapshot`, `applyWrites`), routed to the right host with OAuth and space credentials. The engine verifies what comes back. See [the guide](../docs/csharp.md) and [`attodo-atproto`](../js/atproto/src/transport.ts), the JavaScript transport, for a complete one.

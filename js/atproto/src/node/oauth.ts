@@ -6,16 +6,16 @@ import {
   buildAtprotoLoopbackClientMetadata,
   type NodeSavedSession,
   type NodeSavedState,
-  type OAuthSession,
 } from '@atproto/oauth-client-node'
-import { OAUTH_SCOPE } from 'attodo-atproto'
-import { attodoHome } from '../config.js'
-import { JsonFileStore, readJson, writeJson } from '../store.js'
+import type { AccountAgent } from '@atproto/lex-client'
+import { OAUTH_SCOPE } from '../spaces.js'
+import { JsonFileStore, readJson, writeJson } from './files.js'
 
 /**
  * Login with an atproto account through OAuth, as a loopback client
  * (RFC 8252): no client metadata to host, and the redirect goes to a server
- * this process runs on 127.0.0.1 for the length of the login.
+ * this process runs on 127.0.0.1 for the length of the login. `home` is the
+ * folder the account, its session and its keys are kept in.
  */
 
 const CALLBACK_PATH = '/callback'
@@ -32,7 +32,7 @@ function accountPath(home: string) {
   return join(home, 'account.json')
 }
 
-export function oauthClient(home = attodoHome()): NodeOAuthClient {
+export function oauthClient(home: string): NodeOAuthClient {
   return new NodeOAuthClient({
     clientMetadata,
     stateStore: new JsonFileStore<NodeSavedState>(join(home, 'oauth-state.json')),
@@ -47,7 +47,7 @@ function openBrowser(url: string) {
     child.on('error', () => {})
     child.unref()
   } catch {
-    // The URL is printed too.
+    // `onUrl` has the URL too.
   }
 }
 
@@ -64,14 +64,15 @@ function listen(server: Server): Promise<number> {
 
 /**
  * Signs in `handle` (or a PDS URL): opens the authorization page in a
- * browser, waits for the redirect, and saves the session.
+ * browser, waits for the redirect, and saves the session. `onUrl` gets the
+ * page's address, to show in case no browser opens. With `open: false` none
+ * is opened.
  */
 export async function login(
   handle: string,
-  opts: { home?: string; print?: (line: string) => void; signal?: AbortSignal; open?: boolean } = {},
+  opts: { home: string; onUrl?: (url: URL) => void; signal?: AbortSignal; open?: boolean },
 ): Promise<Account> {
-  const home = opts.home ?? attodoHome()
-  const print = opts.print ?? ((l: string) => console.log(l))
+  const { home } = opts
   const client = oauthClient(home)
 
   let resolveParams!: (p: URLSearchParams) => void
@@ -87,7 +88,7 @@ export async function login(
       return
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    res.end('<!doctype html><title>attodo</title><p>Signed in. You can close this tab and go back to the terminal.</p>')
+    res.end('<!doctype html><title>Signed in</title><p>Signed in. You can close this tab and go back to the app.</p>')
     resolveParams(url.searchParams)
   })
   const port = await listen(server)
@@ -95,7 +96,7 @@ export async function login(
   opts.signal?.addEventListener('abort', () => rejectParams(opts.signal?.reason ?? new Error('aborted')))
   try {
     const url = await client.authorize(handle, { scope: OAUTH_SCOPE, redirect_uri, signal: opts.signal })
-    print(`Opening ${url.origin} to sign in. If no browser opens, visit:\n\n  ${url}\n`)
+    opts.onUrl?.(url)
     if (opts.open !== false) openBrowser(url.toString())
     const { session } = await client.callback(await params, { redirect_uri })
     const account: Account = { did: session.did, handle: handle.startsWith('http') ? undefined : handle }
@@ -106,18 +107,20 @@ export async function login(
   }
 }
 
-export async function currentAccount(home = attodoHome()): Promise<Account | undefined> {
-  return readJson<Account>(accountPath(home))
+/** The account that signed in last, if it hasn't signed out. */
+export async function currentAccount(home: string): Promise<Account | undefined> {
+  return (await readJson<Account | null>(accountPath(home))) ?? undefined
 }
 
 /** The saved session for the current account, refreshed if needed. */
-export async function restoreSession(home = attodoHome()): Promise<OAuthSession | undefined> {
+export async function restoreSession(home: string): Promise<AccountAgent | undefined> {
   const account = await currentAccount(home)
   if (!account) return undefined
-  return oauthClient(home).restore(account.did)
+  // An OAuth session is an account agent: a DID and an authenticated fetch.
+  return (await oauthClient(home).restore(account.did)) as unknown as AccountAgent
 }
 
-export async function logout(home = attodoHome()): Promise<void> {
+export async function logout(home: string): Promise<void> {
   const account = await currentAccount(home)
   if (!account) return
   try {

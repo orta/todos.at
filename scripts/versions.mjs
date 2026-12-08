@@ -9,9 +9,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const root = new URL('..', import.meta.url)
 const cargoToml = new URL('rust/Cargo.toml', root)
 const npm = {
-  'attodo-sync': new URL('rust/attodo-wasm/npm/package.json', root),
-  'attodo-atproto': new URL('atproto/package.json', root),
-  '@orta/attodo': new URL('node/package.json', root),
+  'attodo-sync': new URL('js/sync/package.json', root),
+  'attodo-atproto': new URL('js/atproto/package.json', root),
+  '@orta/attodo': new URL('reference/cli/package.json', root),
 }
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
 

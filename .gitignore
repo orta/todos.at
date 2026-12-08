@@ -2,9 +2,9 @@ node_modules/
 .yarn/*
 !.yarn/releases
 /rust/target/
-/node/dist/
-/atproto/dist/
+/js/atproto/dist/
+/reference/cli/dist/
 # Built by `yarn workspace attodo-sync build`.
-/rust/attodo-wasm/npm/node/
-/rust/attodo-wasm/npm/web/
+/js/sync/node/
+/js/sync/web/
 *.tgz

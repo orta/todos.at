@@ -13,35 +13,28 @@
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { render } from 'ink'
-import type { AccountAgent } from '@atproto/lex-client'
-import { SimNetwork } from 'attodo-sync'
-import { LexSpaceTransport, ensurePersonalSpace, joinedSharedSpaces } from 'attodo-atproto'
-import { Controller, type DeviceJson, type ListName, type Spaces, type When } from './app/controller.js'
-import { currentAccount, login, logout, restoreSession, type Account } from './auth/oauth.js'
+import { SimNetwork, type When } from 'attodo-sync'
+import { Controller, LexSpaceTransport, findSpaces, type ListName } from 'attodo-atproto'
+import { currentAccount, fileStorage, login, logout, restoreSession, type Account } from 'attodo-atproto/node'
 import { attodoHome } from './config.js'
-import { readJson, writeFileAtomic } from './store.js'
 import { App, Login } from './tui/App.js'
 
 const LIST_NAMES: ListName[] = ['inbox', 'today', 'evening', 'upcoming', 'anytime', 'someday', 'logbook', 'trash']
 const WHENS: When[] = ['inbox', 'today', 'evening', 'tomorrow', 'anytime', 'someday']
 
-function fileStorage(home: string, did: string) {
-  const path = join(home, 'devices', `${did.replaceAll(':', '_')}.json`)
-  return {
-    load: () => readJson<DeviceJson>(path),
-    save: (s: DeviceJson) => writeFileAtomic(path, JSON.stringify(s)),
-  }
-}
+const opening = (url: URL) => `Opening ${url.origin} to sign in. If no browser opens, visit:\n\n  ${url}\n`
 
 async function connect(home: string): Promise<{ controller: Controller; account: Account } | undefined> {
   const account = await currentAccount(home)
   if (!account) return undefined
-  const session = await restoreSession(home)
-  if (!session) return undefined
-  // An OAuth session is an account agent: a DID and an authenticated fetch.
-  const agent = session as unknown as AccountAgent
-  const discover = async (): Promise<Spaces> => ({ personal: await ensurePersonalSpace(agent), shared: await joinedSharedSpaces(agent) })
-  const controller = await Controller.open({ me: session.did, transport: new LexSpaceTransport(agent), discover, storage: fileStorage(home, session.did) })
+  const agent = await restoreSession(home)
+  if (!agent) return undefined
+  const controller = await Controller.open({
+    me: agent.did,
+    transport: new LexSpaceTransport(agent),
+    discover: () => findSpaces(agent),
+    storage: fileStorage(join(home, 'devices', `${agent.did.replaceAll(':', '_')}.json`)),
+  })
   return { controller, account }
 }
 
@@ -88,7 +81,7 @@ async function runTui(home: string, isDemo: boolean): Promise<void> {
       createElement(Login, {
         onLogin: async (h, print) => {
           handle = h
-          await login(h, { home, print })
+          await login(h, { home, onUrl: (url) => print(opening(url)) })
           ui.unmount()
         },
       }),
@@ -130,7 +123,7 @@ async function main(argv: string[]): Promise<void> {
     case 'login': {
       const handle = rest[0]
       if (!handle) throw new Error('usage: attodo login <handle>')
-      const account = await login(handle, { home })
+      const account = await login(handle, { home, onUrl: (url) => console.log(opening(url)) })
       console.log(`Signed in as ${account.handle ?? account.did}.`)
       return
     }

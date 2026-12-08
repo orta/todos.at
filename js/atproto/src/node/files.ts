@@ -1,6 +1,8 @@
 import { mkdir, readFile, rename, writeFile, rm, chmod } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import type { DeviceJson } from 'attodo-sync'
+import type { DeviceStorage } from '../controller.js'
 
 /**
  * Writes a file atomically: to a temporary file next to it, then renamed
@@ -31,6 +33,14 @@ export async function readJson<T>(path: string): Promise<T | undefined> {
 
 export async function writeJson(path: string, value: unknown): Promise<void> {
   await writeFileAtomic(path, JSON.stringify(value, null, 2) + '\n')
+}
+
+/** Keeps a device in the file at `path`, for `Controller`. */
+export function fileStorage(path: string): DeviceStorage {
+  return {
+    load: () => readJson<DeviceJson>(path),
+    save: (s) => writeFileAtomic(path, JSON.stringify(s)),
+  }
 }
 
 /**

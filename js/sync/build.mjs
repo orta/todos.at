@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const crate = fileURLToPath(new URL('..', import.meta.url))
+const crate = fileURLToPath(new URL('../../rust/attodo-wasm', import.meta.url))
 // One codegen unit with LTO: about a fifth smaller.
 const env = { ...process.env, CARGO_PROFILE_RELEASE_LTO: 'true', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1' }
 
@@ -14,7 +14,8 @@ for (const [target, dir, type] of [
   ['nodejs', 'node', 'commonjs'],
   ['web', 'web', 'module'],
 ]) {
-  execFileSync('wasm-pack', ['build', crate, '--release', '--target', target, '--out-dir', `npm/${dir}`, '--out-name', 'attodo_sync', '--no-pack'], {
+  execFileSync('wasm-pack', ['build', crate, '--release', '--target', target, '--out-dir', fileURLToPath(new URL(dir, import.meta.url)), '--out-name', 'attodo_sync', '--no-pack'], {
+    cwd: crate, // for rust-toolchain.toml
     stdio: 'inherit',
     env,
   })

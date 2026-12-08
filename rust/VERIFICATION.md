@@ -44,8 +44,8 @@ Five properties, from the smallest unit up:
 | Audit regression tests | 5, and each audit finding | `attodo-sync/tests/audit.rs` | `cargo test` |
 | Boundary tests | the JSON that crosses between the engine and JavaScript or C: each reader takes back what its writer wrote, and refuses what's malformed | `attodo-json/src/lib.rs` | `cargo test` |
 | C library tests | the engine through its C functions: syncing over the simulated network with the app answering each request, edits while a request is out, saving and loading, named failures; and that the C header and the JavaScript, Swift and .NET sources have every method | `attodo-ffi/tests/ffi.rs`, `attodo-ffi/tests/smoke.c` | `cargo test`; the C program as in its header comment |
-| Transport tests | the engine through WebAssembly and `attodo-atproto`'s transport, against a fake host built from `@atproto/space`'s host-side code (real space credentials, MACs and LtHash commits): sharing a list, the personal space, each call's conversion to the engine's JSON, and how each kind of failure is sorted | `atproto/test/` | `yarn test` (at the repository root) |
-| App tests | the engine through WebAssembly, in the CLI: syncing, saving, edits during a write, refused edits | `node/test/` | `yarn test` (at the repository root) |
+| Transport tests | the engine through WebAssembly and `attodo-atproto`'s transport, against a fake host built from `@atproto/space`'s host-side code (real space credentials, MACs and LtHash commits): sharing a list, the personal space, each call's conversion to the engine's JSON, and how each kind of failure is sorted | `js/atproto/test/` | `yarn test` (at the repository root) |
+| App tests | the engine through WebAssembly: every call on any object, then the app around it and the CLI, with syncing, saving, edits during a write and refused edits | `js/sync/test/`, `js/atproto/test/`, `reference/cli/test/` | `yarn test` (at the repository root) |
 
 ## Kani proofs
 
@@ -243,7 +243,7 @@ names, `deleted` on a plan, unknown properties, invalid TIDs and NSIDs,
 ## One engine, for JavaScript too
 
 JavaScript apps run this crate, compiled to WebAssembly (`attodo-wasm`,
-published to npm as `attodo-sync`). The CLI in `../node` used to run a
+published to npm as `attodo-sync`). The CLI in `../reference/cli` used to run a
 TypeScript port, checked against this crate answer for answer: 130,000
 generated sync scenarios, and vectors, primitives and views on generated
 input. The port is gone, and with it the need to keep two engines in step.
@@ -718,6 +718,6 @@ departures. JavaScript apps run the same engine, so each is one change.
 - **Transport.** `attodo-sync` is sans-IO. The verification covers the engine
   against a simulated host that follows proposal 0016's semantics, not a real
   PDS. Credentials and MACs (§8.7) belong to the transport. The real
-  transport is `attodo-atproto`, in `../atproto`. Its tests run the engine
+  transport is `attodo-atproto`, in `../js/atproto`. Its tests run the engine
   through it against a fake host made of `@atproto/space`'s host-side code,
   but not against a real PDS; the CLI's tests use the simulator's transport.

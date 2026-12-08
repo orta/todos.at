@@ -3,7 +3,7 @@
     "target": "es2024",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    // Browsers' APIs and no Node's: the package runs in both.
+    // Browsers' APIs and no Node's: all but `src/node` runs in both.
     "lib": ["es2024", "dom"],
     "types": [],
     "strict": true,
@@ -17,5 +17,6 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"],
+  "exclude": ["src/node", "test/node"]
 }

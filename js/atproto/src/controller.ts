@@ -1,32 +1,29 @@
 /**
- * The app around the sync engine: one device for the signed-in account, its
- * spaces, a sync loop, saving to disk, and the to-do operations the TUI
- * offers. The engine is `attodo-sync`, the Rust engine compiled to
- * WebAssembly; everything about to-dos (what "complete" or "today" means,
- * what each list holds) is decided there, so every app on it agrees.
+ * The app around the sync engine, without its UI: one device for the
+ * signed-in account, its spaces, a sync loop, saving, and edits that are
+ * shown, saved and sent. Everything about to-dos (what "complete" or "today"
+ * means, what each list holds) is decided in the engine, `attodo-sync`, so
+ * every app on it agrees. It works in browsers and in Node.
  *
  * Concurrency: syncs run one at a time. Edits apply at once, even while a
  * sync is waiting on the network: the engine holds the device only between
  * its awaits and keeps what was edited meanwhile
  * (`rust/attodo-sync/tests/interleaving.rs`).
  */
-import { randomBytes, randomInt } from 'node:crypto'
-import { EventEmitter } from 'node:events'
-import {
+import type {
   Device,
-  type DeviceJson,
-  type EditFailure,
-  type Listed,
-  type Lists,
-  type ObjectRef,
-  type Row,
-  type SpaceInfo as EngineSpaceInfo,
-  type SyncReport,
-  type Transport,
-  type When,
+  DeviceJson,
+  EditFailure,
+  Listed,
+  Lists,
+  ObjectRef,
+  Row,
+  SpaceInfo as EngineSpaceInfo,
+  SyncReport,
+  Transport,
+  When,
 } from 'attodo-sync'
-
-export type { DeviceJson, Listed, Lists, ObjectRef, Row, Transport, When }
+import type { Spaces } from './spaces.js'
 
 export type ListName = keyof Lists
 
@@ -44,15 +41,17 @@ export type Status = {
   rejected: string[]
 }
 
-export type Spaces = { personal: string; shared: string[] }
+/** Where a device is kept between runs. */
+export type DeviceStorage = { load(): Promise<DeviceJson | undefined>; save(state: DeviceJson): Promise<void> }
 
 export type ControllerOptions = {
+  /** The account's DID. */
   me: string
   transport: Transport
-  /** Finds the user's spaces (creating the personal one). */
+  /** Finds the user's spaces, creating the personal one: `() => findSpaces(agent)`. */
   discover: () => Promise<Spaces>
   /** Loads and saves the device; omit to keep it in memory. */
-  storage?: { load(): Promise<DeviceJson | undefined>; save(state: DeviceJson): Promise<void> }
+  storage?: DeviceStorage
   /** Epoch microseconds. */
   now?: () => number
   /** The viewer's local date, `YYYY-MM-DD`. */
@@ -87,13 +86,28 @@ function isSyncFailure(e: unknown): e is Error {
   return e instanceof Error && e.name === 'SyncFailure'
 }
 
-export class Controller extends EventEmitter<{ change: []; status: [] }> {
+/** The saved device, or a new one with a random clock id and seed. */
+async function openDevice(me: string, saved: DeviceJson | undefined): Promise<Device> {
+  // Here, so that importing this package doesn't load the WebAssembly.
+  const { Device } = await import('attodo-sync')
+  if (saved && saved.me === me) return Device.fromJson(saved)
+  const [clock, hi, lo] = crypto.getRandomValues(new Uint32Array(3)) as unknown as [number, number, number]
+  return new Device(me, clock % 1024, (BigInt(hi) << 32n) | BigInt(lo))
+}
+
+type Timer = ReturnType<typeof setTimeout>
+
+/** `change`: the to-dos may have changed. `status`: `Controller.status` has. */
+export type ControllerEvent = 'change' | 'status'
+
+export class Controller {
   readonly device: Device
   readonly status: Status = { syncing: false, errors: new Map(), pending: 0, rejected: [] }
+  private readonly listeners = { change: new Set<() => void>(), status: new Set<() => void>() }
   private syncing: Promise<void> = Promise.resolve()
-  private pollTimer: NodeJS.Timeout | undefined
-  private flushTimer: NodeJS.Timeout | undefined
-  private saveTimer: NodeJS.Timeout | undefined
+  private pollTimer: Timer | undefined
+  private flushTimer: Timer | undefined
+  private saveTimer: Timer | undefined
   private saving: Promise<void> = Promise.resolve()
   private closed = false
 
@@ -101,15 +115,23 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
     private readonly opts: ControllerOptions,
     device: Device,
   ) {
-    super()
     this.device = device
     this.status.pending = device.pending()
   }
 
+  /** Loads the account's device, or makes one. Call `start` to sync. */
   static async open(opts: ControllerOptions): Promise<Controller> {
-    const saved = await opts.storage?.load()
-    const device = saved && saved.me === opts.me ? Device.fromJson(saved) : new Device(opts.me, randomInt(1024), randomBytes(8).readBigUInt64BE())
-    return new Controller(opts, device)
+    return new Controller(opts, await openDevice(opts.me, await opts.storage?.load()))
+  }
+
+  /** Calls `listener` on each `event`. Returns a function that stops it. */
+  on(event: ControllerEvent, listener: () => void): () => void {
+    this.listeners[event].add(listener)
+    return () => void this.listeners[event].delete(listener)
+  }
+
+  private emit(event: ControllerEvent): void {
+    for (const listener of [...this.listeners[event]]) listener()
   }
 
   get me(): string {
@@ -132,6 +154,7 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
     return first
   }
 
+  /** Waits for the sync that's running, if any, then saves. */
   async close(): Promise<void> {
     this.closed = true
     clearInterval(this.pollTimer)
@@ -263,10 +286,16 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
 
   // ---------------------------------------------------------------- editing
 
-  private edit<T>(f: (now: number) => T): T {
-    const out = f(this.nowMicros())
-    this.edited()
-    return out
+  /**
+   * Makes any change `Device` can, then shows it, saves it and sends it
+   * soon: `c.edit((d, now) => d.set(ref, 'deadline', '2026-12-24', now))`.
+   */
+  edit<T>(f: (device: Device, nowMicros: number) => T): T {
+    try {
+      return f(this.device, this.nowMicros())
+    } finally {
+      this.edited() // also if it threw after some of its changes
+    }
   }
 
   /**
@@ -279,20 +308,20 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
       // Before the first sync has found the personal space.
       throw Object.assign(new Error('Your personal space has not been found yet.'), { name: 'EditFailure', code: 'UnknownSpace' })
     }
-    return this.edit((now) => this.device.addTodo(target, title, when, this.today(), now))
+    return this.edit((d, now) => d.addTodo(target, title, when, this.today(), now))
   }
 
   setTitle(ref: ObjectRef, title: string): void {
-    this.edit((now) => this.device.setTitle(ref, title, now))
+    this.edit((d, now) => d.setTitle(ref, title, now))
   }
 
   setNotes(ref: ObjectRef, notes: string): void {
-    this.edit((now) => this.device.setNotes(ref, notes, now))
+    this.edit((d, now) => d.setNotes(ref, notes, now))
   }
 
   /** Completes an open to-do, or reopens a closed one. */
   toggleDone(ref: ObjectRef): void {
-    this.edit((now) => this.device.toggleDone(ref, now))
+    this.edit((d, now) => d.toggleDone(ref, now))
   }
 
   /**
@@ -301,15 +330,15 @@ export class Controller extends EventEmitter<{ change: []; status: [] }> {
    * others.
    */
   schedule(ref: ObjectRef, when: When): void {
-    this.edit((now) => this.device.schedule(ref, when, this.today(), now))
+    this.edit((d, now) => d.schedule(ref, when, this.today(), now))
   }
 
   trash(ref: ObjectRef, trashed = true): void {
-    this.edit((now) => this.device.trash(ref, trashed, now))
+    this.edit((d, now) => d.trash(ref, trashed, now))
   }
 
   /** Deletes for good (§5.6): every app stops showing it. */
   deleteForever(ref: ObjectRef): void {
-    this.edit((now) => this.device.deleteForever(ref, now))
+    this.edit((d, now) => d.deleteForever(ref, now))
   }
 }

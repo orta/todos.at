@@ -5,9 +5,9 @@ Five packages are released together, at one version:
 | Package | Registry | From |
 | --- | --- | --- |
 | `attodo-sync` | crates.io | `rust/attodo-sync` |
-| `attodo-sync` | npm | `rust/attodo-wasm/npm`: the same crate, as WebAssembly |
-| `attodo-atproto` | npm | `atproto`: the engine's transport over `@atproto/lex-space`, finding the user's spaces, and the lexicons' generated code. Its peer dependency on `attodo-sync` is pinned to the same version. |
-| `@orta/attodo` | npm | `node`: the terminal app, which depends on `attodo-sync` and `attodo-atproto` at the same version. Its command is `attodo`; npm refuses `attodo` as a package name, as too close to `autod`. |
+| `attodo-sync` | npm | `js/sync`: the same crate, as WebAssembly, built from `rust/attodo-wasm` |
+| `attodo-atproto` | npm | `js/atproto`: the engine's transport over `@atproto/lex-space`, finding the user's spaces, the sync loop, signing in from Node, and the lexicons' generated code. Its peer dependency on `attodo-sync` is pinned to the same version. |
+| `@orta/attodo` | npm | `reference/cli`: the terminal app, which depends on `attodo-sync` and `attodo-atproto` at the same version. Its command is `attodo`; npm refuses `attodo` as a package name, as too close to `autod`. |
 | `Attodo` | Swift Package Manager, as [`orta/attodo-swift`](https://github.com/orta/attodo-swift) | `swift`: the Swift code, over the C library (`rust/attodo-ffi`) built as an XCFramework and attached to the GitHub release. The package's tag is the release's. |
 
 All five are MIT. A package ships only files from its own directory, so each has a copy of the root `LICENSE`, and so does the C library: change one, change all seven.

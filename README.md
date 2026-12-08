@@ -13,12 +13,12 @@ The data model follows Things 3: areas, projects, headings, to-dos, checklists a
 | [SPEC.md](SPEC.md) | The spec: spaces and sharing, data model, merge rules, views, repeats, sync engine |
 | [lexicons/at/todos/](lexicons/at/todos/) | The lexicons: four space types and the records they hold ([listed below](#lexicons)) |
 | [rust/](rust/) | The sync engine, with its proofs, model checking and tests ([VERIFICATION.md](rust/VERIFICATION.md)). On crates.io as [`attodo-sync`](rust/attodo-sync). |
-| [rust/attodo-wasm/npm/](rust/attodo-wasm/npm/) | The same engine for JavaScript, compiled to WebAssembly. On npm as [`attodo-sync`](rust/attodo-wasm/npm). |
-| [atproto/](atproto/) | The engine on atproto, for JavaScript: its transport over `@atproto/lex-space`, finding the user's spaces, and the lexicons' generated code. On npm as [`attodo-atproto`](atproto). |
+| [js/sync/](js/sync/) | The same engine for JavaScript, compiled to WebAssembly. On npm as `attodo-sync`. |
+| [js/atproto/](js/atproto/) | The engine on atproto, for JavaScript: its transport over `@atproto/lex-space`, finding the user's spaces, the sync loop, signing in from Node, and the lexicons' generated code. On npm as `attodo-atproto`. |
 | [rust/attodo-ffi/](rust/attodo-ffi/) | The same engine as a C library, `libattodo`: JSON in and out, and syncs the app drives. Not published yet. |
 | [swift/](swift/) | The engine for Swift apps on macOS and iOS, through the C library. On Swift Package Manager as [`orta/attodo-swift`](https://github.com/orta/attodo-swift). |
 | [dotnet/](dotnet/) | The engine for C# and .NET apps, through the C library. Not published yet. |
-| [node/](node/) | `attodo`, to-dos in the terminal, on the engine. On npm as [`@orta/attodo`](node). |
+| [reference/cli/](reference/cli/) | The reference app: `attodo`, to-dos in the terminal, on the two JavaScript packages. On npm as `@orta/attodo`. |
 | [docs/](docs/) | Guides to building an app on the engine, in JavaScript, Rust, Swift, C# and GTK, and to writing a transport |
 
 There is one sync engine. Apps in Rust use the crate. Apps in JavaScript use the npm package with `attodo-atproto` to reach the hosts, and apps in Swift, C# and C use the C library, all of them the same code. [docs/](docs/) shows how to build an app on each, and [RELEASING.md](RELEASING.md) covers publishing.

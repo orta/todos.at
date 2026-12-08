@@ -9,11 +9,12 @@
     "crdt",
     "wasm"
   ],
+  "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/orta/todos.at.git",
-    "directory": "rust/attodo-wasm/npm"
+    "directory": "js/sync"
   },
   "exports": {
     ".": {
@@ -53,6 +54,13 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "prepack": "node -e \"require('fs').accessSync('node/attodo_sync_bg.wasm'); require('fs').accessSync('web/attodo_sync_bg.wasm')\""
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

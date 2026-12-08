@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { render } from 'ink'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SimNetwork } from 'attodo-sync'
-import { Controller } from '../src/app/controller.js'
+import { Controller } from 'attodo-atproto'
 import { App } from '../src/tui/App.js'
 
 const ME = 'did:plc:me'
